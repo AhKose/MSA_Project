@@ -1,0 +1,48 @@
+server:
+  port: ${SERVER_PORT:8082}
+  shutdown: graceful
+
+spring:
+  application:
+    name: notifications
+  datasource:
+    url: ${NOTIFICATIONS_DB_URL:jdbc:postgresql://localhost:5432/notifications}
+    username: ${NOTIFICATIONS_DB_USER:notifications_svc}
+    password: ${NOTIFICATIONS_DB_PASSWORD:notifications_dev_pw}
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    virtual-host: ${RABBITMQ_VHOST:msa}
+    username: ${RABBITMQ_USER:notifications_svc}
+    password: ${RABBITMQ_PASSWORD:notifications_rabbit_pw}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        prefetch: 10
+        # Rejected messages go to the dead-letter exchange configured on the queue instead of looping.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 500ms
+
+notifications:
+  order-created-queue: notifications.order-created.v1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,rabbit

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cart · Studio Desk Supply</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/store.css">
+  <script type="module" src="/js/pages/cart.js"></script>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main id="main">
+    <h1>Your cart</h1>
+    <div class="card state" data-testid="cart-loading" aria-busy="true"><span class="spinner" style="margin:0 auto"></span></div>
+    <div class="card state" data-testid="cart-empty" hidden>
+      <h2>Your cart is empty</h2>
+      <p>Add products from the shop to start an order.</p>
+      <a class="btn btn-primary" href="/" data-testid="cart-empty-shop">Browse products</a>
+    </div>
+    <div class="alert alert-error" role="alert" data-testid="cart-error" hidden></div>
+    <div class="two-col" data-testid="cart-content" hidden>
+      <section class="card" aria-label="Cart items"><div data-testid="cart-lines"></div></section>
+      <aside class="card summary" aria-label="Cart summary">
+        <h2>Summary</h2>
+        <dl>
+          <dt>Products</dt><dd data-testid="cart-total-lines"></dd>
+          <dt>Items</dt><dd data-testid="cart-total-units"></dd>
+        </dl>
+        <a class="btn btn-primary btn-block" href="/checkout" data-testid="go-to-checkout">Proceed to checkout</a>
+        <p class="fine">Stock shown here is informational. Inventory confirms availability when you place the order.</p>
+      </aside>
+    </div>
+  </main>
+  <div id="site-footer"></div>
+</body>
+</html>

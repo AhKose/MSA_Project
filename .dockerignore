@@ -1,0 +1,11 @@
+# Build context for the Java service images is the repository root.
+**/target
+.git
+.idea
+.vscode
+system-tests
+web
+demo-data
+infra
+contracts
+**/*.iml

@@ -1,0 +1,41 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: orders
+  datasource:
+    url: ${ORDERS_DB_URL:jdbc:postgresql://localhost:5432/orders}
+    username: ${ORDERS_DB_USER:orders_svc}
+    password: ${ORDERS_DB_PASSWORD:orders_dev_pw}
+  flyway:
+    enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    virtual-host: ${RABBITMQ_VHOST:msa}
+    username: ${RABBITMQ_USER:orders_svc}
+    password: ${RABBITMQ_PASSWORD:orders_rabbit_pw}
+    # Required by OutboxPublisher (waitForConfirmsOrDie).
+    publisher-confirm-type: simple
+
+orders:
+  inventory-base-url: ${INVENTORY_BASE_URL:http://localhost:8081}
+  inventory-timeout: 3s
+  events-exchange: orders.events
+  outbox:
+    poll-interval-ms: 250
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,rabbit

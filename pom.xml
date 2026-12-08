@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Convenience aggregator only. It is NOT a parent: every service has its own
+  pom.xml (with spring-boot-starter-parent) and builds on its own, e.g.
+    ./mvnw -f orders/pom.xml verify
+  The black-box system tests are deliberately excluded from this aggregator
+  because they need the running Compose stack.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.example.msa</groupId>
+    <artifactId>msa-v0-aggregator</artifactId>
+    <version>0.1.0</version>
+    <packaging>pom</packaging>
+    <name>MSA v0 aggregator (build convenience only)</name>
+
+    <modules>
+        <module>orders</module>
+        <module>inventory</module>
+        <module>notifications</module>
+    </modules>
+</project>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checkout · Studio Desk Supply</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/store.css">
+  <script type="module" src="/js/pages/checkout.js"></script>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main id="main">
+    <h1>Checkout</h1>
+    <div class="card state" data-testid="checkout-loading" aria-busy="true"><span class="spinner" style="margin:0 auto"></span></div>
+    <div class="card state" data-testid="checkout-empty" hidden>
+      <h2>Your cart is empty</h2>
+      <p>There is nothing to check out yet.</p>
+      <a class="btn btn-primary" href="/">Browse products</a>
+    </div>
+    <div class="two-col" data-testid="checkout-content" hidden>
+      <section class="card panel">
+        <div class="alert alert-error" role="alert" tabindex="-1" data-testid="checkout-error" hidden></div>
+        <form data-testid="checkout-form" novalidate>
+          <fieldset>
+            <legend>Contact</legend>
+            <div class="form-grid">
+              <div class="field full" data-field="customer.name">
+                <label for="name">Full name</label>
+                <input id="name" name="name" autocomplete="name" data-testid="field-name">
+              </div>
+              <div class="field full" data-field="customer.email">
+                <label for="email">Email <span class="hint">(for your order record)</span></label>
+                <input id="email" name="email" type="email" autocomplete="email" data-testid="field-email">
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Delivery address</legend>
+            <div class="form-grid">
+              <div class="field full" data-field="deliveryAddress.line1">
+                <label for="line1">Street address</label>
+                <input id="line1" name="line1" autocomplete="address-line1" data-testid="field-line1">
+              </div>
+              <div class="field full" data-field="deliveryAddress.line2">
+                <label for="line2">Apartment, suite, etc. <span class="hint">(optional)</span></label>
+                <input id="line2" name="line2" autocomplete="address-line2" data-testid="field-line2">
+              </div>
+              <div class="field" data-field="deliveryAddress.city">
+                <label for="city">City</label>
+                <input id="city" name="city" autocomplete="address-level2" data-testid="field-city">
+              </div>
+              <div class="field" data-field="deliveryAddress.postalCode">
+                <label for="postalCode">Postal code</label>
+                <input id="postalCode" name="postalCode" autocomplete="postal-code" data-testid="field-postalCode">
+              </div>
+              <div class="field full" data-field="deliveryAddress.country">
+                <label for="country">Country</label>
+                <input id="country" name="country" autocomplete="country-name" data-testid="field-country">
+              </div>
+            </div>
+          </fieldset>
+          <button type="submit" class="btn btn-primary btn-block" data-testid="place-order">Place order</button>
+          <p class="muted" style="font-size:.88rem;margin-top:10px">Your details are validated and stored by the Orders service.
+            They are not shared with other services. No payment is taken in this demo.</p>
+        </form>
+      </section>
+      <aside class="card summary" aria-label="Order summary">
+        <h2>Order summary</h2>
+        <ul class="summary-lines" data-testid="checkout-summary"></ul>
+        <dl><dt>Items</dt><dd data-testid="checkout-total-units"></dd></dl>
+        <a href="/cart" data-testid="edit-cart">Edit cart</a>
+      </aside>
+    </div>
+  </main>
+  <div id="site-footer"></div>
+</body>
+</html>

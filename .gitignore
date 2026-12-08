@@ -1,0 +1,6 @@
+target/
+.idea/
+*.iml
+.vscode/
+.env
+system-tests/test-results/

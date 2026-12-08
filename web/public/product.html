@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Product · Studio Desk Supply</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/store.css">
+  <script type="module" src="/js/pages/product.js"></script>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main id="main">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Shop</a> / <span data-testid="breadcrumb-current">Product</span></nav>
+    <div class="card product-detail" data-testid="product-loading" aria-busy="true">
+      <div class="image skeleton"></div>
+      <div><div class="skeleton" style="height:36px;width:70%"></div><div class="skeleton" style="height:90px;margin-top:20px"></div></div>
+    </div>
+    <article class="card product-detail" data-testid="product-detail" hidden>
+      <div class="image"><img data-testid="product-image" alt="" width="480" height="360"></div>
+      <div>
+        <p class="sku">SKU <span class="mono" data-testid="product-sku"></span></p>
+        <h1 data-testid="product-name"></h1>
+        <div data-testid="product-availability-wrap"></div>
+        <p class="stock-note">Availability is live from Inventory. Stock is reserved only when you check out.</p>
+        <p class="description" data-testid="product-description"></p>
+        <form class="buy-box" data-testid="buy-form" novalidate>
+          <label class="visually-hidden" for="qty">Quantity</label>
+          <div class="qty">
+            <button type="button" data-testid="qty-decrease" aria-label="Decrease quantity">&minus;</button>
+            <input id="qty" type="number" inputmode="numeric" min="1" value="1" data-testid="qty-input">
+            <button type="button" data-testid="qty-increase" aria-label="Increase quantity">+</button>
+          </div>
+          <button type="submit" class="btn btn-primary" data-testid="add-to-cart">Add to cart</button>
+        </form>
+        <p class="muted" data-testid="in-cart-note" aria-live="polite"></p>
+      </div>
+    </article>
+    <div class="card state" data-testid="product-not-found" hidden>
+      <h2>Product not found</h2>
+      <p>There is no product with this ID in the catalog.</p>
+      <a class="btn btn-primary" href="/">Back to the shop</a>
+    </div>
+    <div class="card state" data-testid="product-error" role="alert" hidden>
+      <h2>The product could not be loaded</h2>
+      <p>The Inventory service did not answer. Please try again.</p>
+      <button type="button" class="btn btn-secondary" data-testid="product-retry">Try again</button>
+    </div>
+  </main>
+  <div id="site-footer"></div>
+</body>
+</html>

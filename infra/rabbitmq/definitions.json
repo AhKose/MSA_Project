@@ -1,0 +1,126 @@
+{
+  "rabbit_version": "4.3.8",
+  "users": [
+    {
+      "name": "admin",
+      "password_hash": "ypWfDqDIE23olv5JnU/y8+DYBDooaMXUM2VStmVjxIw1W4Be",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": [
+        "administrator"
+      ]
+    },
+    {
+      "name": "orders_svc",
+      "password_hash": "QlJTWa943ARhzX9pWBfB1rindkKM0yr+G6jYCaXYgmWpuLYh",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": []
+    },
+    {
+      "name": "notifications_svc",
+      "password_hash": "XKiEBrSfSVCVD5v1ZVhy+ZqRRRN3iJr89PTDfiGQjmWsseEi",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": []
+    },
+    {
+      "name": "smoke_observer",
+      "password_hash": "3dBstcgtRa+paeoaAMYYFo3PJpGVz9X7KXxvl8O14K+geYKr",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": []
+    }
+  ],
+  "vhosts": [
+    {
+      "name": "msa"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "admin",
+      "vhost": "msa",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    },
+    {
+      "user": "orders_svc",
+      "vhost": "msa",
+      "configure": "^$",
+      "write": "^orders\\.events$",
+      "read": "^$"
+    },
+    {
+      "user": "notifications_svc",
+      "vhost": "msa",
+      "configure": "^notifications\\..*$",
+      "write": "^notifications\\..*$",
+      "read": "^notifications\\..*$"
+    },
+    {
+      "user": "smoke_observer",
+      "vhost": "msa",
+      "configure": "^(amq\\.gen-.*|smoke\\..*)$",
+      "write": "^(amq\\.gen-.*|smoke\\..*)$",
+      "read": "^(orders\\.events|amq\\.gen-.*|smoke\\..*)$"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "orders.events",
+      "vhost": "msa",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "notifications.dlx",
+      "vhost": "msa",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "notifications.order-created.v1",
+      "vhost": "msa",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "notifications.dlx",
+        "x-dead-letter-routing-key": "notifications.order-created.v1.dlq"
+      }
+    },
+    {
+      "name": "notifications.order-created.v1.dlq",
+      "vhost": "msa",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "orders.events",
+      "vhost": "msa",
+      "destination": "notifications.order-created.v1",
+      "destination_type": "queue",
+      "routing_key": "order.created.v1",
+      "arguments": {}
+    },
+    {
+      "source": "notifications.dlx",
+      "vhost": "msa",
+      "destination": "notifications.order-created.v1.dlq",
+      "destination_type": "queue",
+      "routing_key": "notifications.order-created.v1.dlq",
+      "arguments": {}
+    }
+  ]
+}

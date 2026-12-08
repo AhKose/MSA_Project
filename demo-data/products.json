@@ -1,0 +1,50 @@
+[
+  {
+    "sku": "CB-005", "name": "Cable organizer", "available": 3,
+    "description": "A weighted desk base with four soft silicone clips that keeps charging and display cables within reach and off the floor.",
+    "imageUrl": "/images/products/cb-005.svg",
+    "imageAlt": "White cable organizer base holding four coloured cable clips"
+  },
+  {
+    "sku": "DL-007", "name": "LED desk lamp", "available": 12,
+    "description": "Adjustable arm lamp with a warm, flicker-free LED head and a compact weighted foot.",
+    "imageUrl": "/images/products/dl-007.svg",
+    "imageAlt": "Dark desk lamp with an orange head casting a warm cone of light"
+  },
+  {
+    "sku": "HB-004", "name": "USB-C hub", "available": 15,
+    "description": "Four-port USB-C hub with a short braided cable, for laptops with too few ports.",
+    "imageUrl": "/images/products/hb-004.svg",
+    "imageAlt": "Grey USB-C hub with four ports, a status light and an attached cable"
+  },
+  {
+    "sku": "HP-008", "name": "Wireless headphones", "available": 6,
+    "description": "Over-ear headphones with cushioned pink ear pads and an all-day battery.",
+    "imageUrl": "/images/products/hp-008.svg",
+    "imageAlt": "Dark over-ear headphones with pink ear cushions"
+  },
+  {
+    "sku": "KB-001", "name": "Mechanical keyboard", "available": 25,
+    "description": "Compact mechanical keyboard with quiet tactile switches and an accent escape key.",
+    "imageUrl": "/images/products/kb-001.svg",
+    "imageAlt": "Dark mechanical keyboard with white keys and one orange accent key"
+  },
+  {
+    "sku": "LS-006", "name": "Aluminium laptop stand", "available": 10,
+    "description": "Raises a laptop screen to eye level and folds flat for travel.",
+    "imageUrl": "/images/products/ls-006.svg",
+    "imageAlt": "Laptop resting on an angled aluminium stand"
+  },
+  {
+    "sku": "MN-003", "name": "27-inch monitor", "available": 8,
+    "description": "27-inch display with slim bezels and a height-adjustable stand.",
+    "imageUrl": "/images/products/mn-003.svg",
+    "imageAlt": "Monitor on a stand showing a purple landscape with a yellow sun"
+  },
+  {
+    "sku": "MS-002", "name": "Wireless mouse", "available": 40,
+    "description": "Symmetric wireless mouse with a soft-touch shell and a green scroll wheel.",
+    "imageUrl": "/images/products/ms-002.svg",
+    "imageAlt": "White wireless mouse with a green scroll wheel, seen from above"
+  }
+]

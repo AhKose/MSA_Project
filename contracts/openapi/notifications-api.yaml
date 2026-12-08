@@ -1,0 +1,74 @@
+openapi: 3.1.0
+info:
+  title: Notifications API
+  version: 1.0.0
+  description: |
+    Owned by the Notifications service. Records are created asynchronously from
+    `order.created.v1` events (see contracts/events). They are read-only over HTTP.
+    An order has at most one ORDER_CONFIRMED notification. An empty list means the event has not
+    been processed yet, or the order was never confirmed.
+servers:
+  - url: http://localhost:8080
+    description: Through the web gateway (Compose). Inside the Compose network the service is http://notifications:8080.
+paths:
+  /api/notifications:
+    get:
+      operationId: listNotifications
+      summary: Notifications of one order (or the 50 most recent when orderId is omitted)
+      parameters:
+        - name: orderId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Possibly empty list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+        '400':
+          description: orderId is not a UUID.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/notifications/{id}:
+    get:
+      operationId: getNotification
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The notification.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notification' }
+        '404':
+          description: Not found.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+components:
+  schemas:
+    Notification:
+      type: object
+      required: [id, orderId, eventId, type, channel, message, eventOccurredAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid, description: The eventId of the consumed order.created.v1 event. }
+        type: { const: ORDER_CONFIRMED }
+        channel: { const: IN_APP }
+        message: { type: string, example: 'Order 0b9e7d52-8c4f-4e1a-b7d3-5f2a6c9e1d84 confirmed: 2 item(s), 3 unit(s) reserved.' }
+        eventOccurredAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }

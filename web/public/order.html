@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order · Studio Desk Supply</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/store.css">
+  <script type="module" src="/js/pages/order.js"></script>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main id="main">
+    <div class="card state" data-testid="order-loading" aria-busy="true"><span class="spinner" style="margin:0 auto"></span></div>
+    <div class="card state" data-testid="order-not-found" hidden>
+      <h2>Order not found</h2>
+      <p>No order exists with this ID. Check the link and try again.</p>
+      <a class="btn btn-primary" href="/">Back to the shop</a>
+    </div>
+    <div class="card state" data-testid="order-error" role="alert" hidden>
+      <h2>The order could not be loaded</h2>
+      <p>The Orders service did not answer. Please try again.</p>
+      <button type="button" class="btn btn-secondary" data-testid="order-retry">Try again</button>
+    </div>
+    <div data-testid="order-content" hidden>
+      <div class="alert alert-ok" data-testid="order-placed-banner" hidden>
+        <strong>Thank you, your order is placed.</strong>
+        Bookmark this page: its address always shows the current order status.
+      </div>
+      <section class="card" aria-labelledby="order-title">
+        <div class="order-head">
+          <div>
+            <h1 id="order-title" data-testid="order-title">Order</h1>
+            <dl class="order-facts">
+              <dt>Order ID</dt><dd class="mono" data-testid="order-id"></dd>
+              <dt>Placed</dt><dd data-testid="order-created"></dd>
+            </dl>
+          </div>
+          <span class="badge" data-testid="order-status"></span>
+        </div>
+        <ul class="order-items" data-testid="order-items" aria-label="Ordered items"></ul>
+      </section>
+      <section class="card panel" style="margin-top:20px" aria-labelledby="notification-title" aria-live="polite">
+        <h2 id="notification-title">In-app notification</h2>
+        <div class="notification-pending" data-testid="notification-pending" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.</span>
+        </div>
+        <div class="notification-card" data-testid="notification" hidden>
+          <p data-testid="notification-message"></p>
+          <dl>
+            <dt>Type</dt><dd data-testid="notification-type"></dd>
+            <dt>Order ID</dt><dd class="mono" data-testid="notification-order-id"></dd>
+            <dt>Received</dt><dd data-testid="notification-created"></dd>
+          </dl>
+        </div>
+        <div class="alert alert-warn" data-testid="notification-timeout" hidden>
+          <strong>The notification has not arrived yet.</strong>
+          Your order is safe. The notification will appear once the Notifications service has processed it.
+          <div><button type="button" class="btn btn-secondary" data-testid="notification-retry">Check again</button></div>
+        </div>
+        <p class="muted" data-testid="notification-none" hidden></p>
+      </section>
+      <p style="margin-top:20px"><a href="/" class="btn btn-secondary">Continue shopping</a></p>
+    </div>
+  </main>
+  <div id="site-footer"></div>
+</body>
+</html>

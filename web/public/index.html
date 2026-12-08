@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio Desk Supply · research demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/store.css">
+  <script type="module" src="/js/pages/home.js"></script>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main id="main">
+    <section class="hero card" aria-labelledby="hero-title">
+      <div>
+        <h1 id="hero-title">Desk gear, reserved the moment you order</h1>
+        <p>Browse the catalog, fill your cart and check out. Stock is reserved by the Inventory service at checkout,
+          and your confirmation arrives as an in-app notification.</p>
+        <a class="btn btn-primary" href="#catalog">Browse products</a>
+      </div>
+      <ul class="hero-points">
+        <li>Live availability from Inventory</li>
+        <li>All-or-nothing stock reservation at checkout</li>
+        <li>Order confirmation with an in-app notification</li>
+      </ul>
+    </section>
+
+    <section id="catalog" aria-labelledby="catalog-title">
+      <div class="section-head">
+        <h2 id="catalog-title">All products</h2>
+        <span class="muted" data-testid="catalog-updated" aria-live="polite"></span>
+      </div>
+      <div class="product-grid" data-testid="catalog-loading" aria-busy="true" aria-label="Loading products">
+        <div class="card skeleton skeleton-card"></div><div class="card skeleton skeleton-card"></div>
+        <div class="card skeleton skeleton-card"></div><div class="card skeleton skeleton-card"></div>
+      </div>
+      <div class="product-grid" data-testid="product-grid" hidden></div>
+      <div class="card state" data-testid="catalog-empty" hidden>
+        <h2>No products yet</h2>
+        <p>The catalog is empty. Load the demo products with <code>docker compose run --rm demo-data</code>.</p>
+      </div>
+      <div class="card state" data-testid="catalog-error" role="alert" hidden>
+        <h2>Products could not be loaded</h2>
+        <p data-testid="catalog-error-detail">The Inventory service did not answer.</p>
+        <button type="button" class="btn btn-secondary" data-testid="catalog-retry">Try again</button>
+      </div>
+    </section>
+  </main>
+  <div id="site-footer"></div>
+</body>
+</html>

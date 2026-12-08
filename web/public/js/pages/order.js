@@ -1,0 +1,113 @@
+// Order detail page: /orders/{orderId}. Stable URL; works when opened directly (no client state needed).
+import { api } from '../api.js';
+import { renderLayout } from '../layout.js';
+import { h, showOnly, productImage, formatDateTime, setTitle } from '../ui.js';
+
+const POLL_INTERVAL_MS = 1000;
+const MAX_POLLS = 90; // bounded: ~90 s, then a "check again" button
+
+renderLayout(null);
+
+const orderId = decodeURIComponent(location.pathname.split('/')[2] || '');
+const $ = (id) => document.querySelector(`[data-testid="${id}"]`);
+const loading = $('order-loading');
+const notFound = $('order-not-found');
+const error = $('order-error');
+const content = $('order-content');
+const pending = $('notification-pending');
+const card = $('notification');
+const timeout = $('notification-timeout');
+const none = $('notification-none');
+
+const STATUS = {
+  CONFIRMED: { title: 'Order confirmed', tone: 'ok' },
+  PENDING: { title: 'Order in progress', tone: 'warn' },
+  REJECTED: { title: 'Order not placed', tone: 'err' },
+  FAILED: { title: 'Order failed', tone: 'err' },
+};
+
+async function productsBySku() {
+  const res = await api.listProducts();
+  return res.ok ? new Map(res.body.map((p) => [p.sku, p])) : new Map();
+}
+
+function renderOrder(order, products) {
+  const s = STATUS[order.status] || { title: 'Order', tone: 'info' };
+  setTitle(`${s.title} ${order.orderId.slice(0, 8)}`);
+  $('order-title').textContent = s.title;
+  $('order-id').textContent = order.orderId;
+  $('order-created').textContent = formatDateTime(order.createdAt);
+  const status = $('order-status');
+  status.textContent = order.status;
+  status.className = `badge badge-${s.tone}`;
+  $('order-items').replaceChildren(...order.items.map((i) => {
+    const p = products.get(i.sku);
+    return h('li', { dataset: { testid: `order-item-${i.sku}` } },
+      p ? productImage(p) : h('img', { src: '/images/placeholder.svg', alt: '' }),
+      h('div', {},
+        p ? h('a', { href: `/products/${encodeURIComponent(i.sku)}`, dataset: { testid: `order-item-name-${i.sku}` } }, p.name)
+          : h('span', { dataset: { testid: `order-item-name-${i.sku}` } }, i.sku),
+        h('div', { class: 'muted mono' }, i.sku)),
+      h('span', { class: 'mono', dataset: { testid: `order-item-qty-${i.sku}` } }, `× ${i.quantity}`));
+  }));
+  const justPlaced = sessionStorage.getItem('msa-demo.just-placed') === order.orderId;
+  if (justPlaced) sessionStorage.removeItem('msa-demo.just-placed');
+  $('order-placed-banner').hidden = !(justPlaced && order.status === 'CONFIRMED');
+  showOnly(content, loading, notFound, error, content);
+}
+
+function showNotification(n) {
+  $('notification-message').textContent = n.message;
+  $('notification-type').textContent = n.type;
+  $('notification-order-id').textContent = n.orderId;
+  $('notification-created').textContent = formatDateTime(n.createdAt);
+  showOnly(card, pending, card, timeout, none);
+}
+
+let polling = 0;
+async function pollNotification() {
+  const mine = ++polling;
+  showOnly(pending, pending, card, timeout, none);
+  for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
+    const res = await api.notificationsForOrder(orderId);
+    if (mine !== polling) return;
+    // Non-OK answers (e.g. 502 while Notifications restarts) keep the pending state and retry.
+    if (res.ok && Array.isArray(res.body) && res.body.length > 0) {
+      showNotification(res.body[0]);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+  }
+  showOnly(timeout, pending, card, timeout, none);
+}
+
+async function load() {
+  showOnly(loading, loading, notFound, error, content);
+  if (!/^[0-9a-fA-F-]{36}$/.test(orderId)) {
+    showOnly(notFound, loading, notFound, error, content);
+    return;
+  }
+  const [res, products] = await Promise.all([api.getOrder(orderId), productsBySku()]);
+  if (res.status === 404 || res.status === 400) {
+    setTitle('Order not found');
+    showOnly(notFound, loading, notFound, error, content);
+    return;
+  }
+  if (!res.ok) {
+    showOnly(error, loading, notFound, error, content);
+    return;
+  }
+  renderOrder(res.body, products);
+  if (res.body.status === 'CONFIRMED') {
+    pollNotification();
+  } else {
+    none.textContent = res.body.status === 'PENDING'
+      ? 'A notification is sent once the order is confirmed.'
+      : 'No notification is sent for orders that were not confirmed.';
+    showOnly(none, pending, card, timeout, none);
+  }
+}
+
+$('notification-retry').addEventListener('click', pollNotification);
+$('order-retry').addEventListener('click', load);
+load();
