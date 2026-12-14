@@ -26,6 +26,14 @@ orders:
   events-exchange: orders.events
   outbox:
     poll-interval-ms: 250
+  # Recovery of accepted cancellations whose Inventory release is not confirmed yet (CancellationRecoveryJob).
+  cancellation:
+    poll-interval-ms: 1000
+    retry-initial-delay: 1s
+    retry-max-delay: 10s
+    # > connect + read timeout of one Inventory call (2 x inventory-timeout)
+    attempt-lease: 10s
+    batch-size: 20
 
 management:
   endpoints:

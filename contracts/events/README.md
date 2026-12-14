@@ -46,12 +46,21 @@ and payload `"eventType": "order.cancelled"`, `"eventVersion": 1`.
 Published by Orders when a `CONFIRMED` order is cancelled in full (`POST /api/orders/{orderId}/cancel`, see
 [`orders-api.yaml`](../openapi/orders-api.yaml)). The sequence is:
 
-1. Orders asks Inventory to release the order's whole reservation (`POST /api/reservations/{orderId}/release`,
+1. Orders accepts the cancellation durably: `CONFIRMED` → `CANCELLATION_PENDING` plus a row in its `order_cancellations`
+   table, in one transaction. **No event is written at this point.**
+2. Orders asks Inventory to release the order's whole reservation (`POST /api/reservations/{orderId}/release`,
    internal, idempotent). Inventory returns every reserved quantity to the stock of its own SKU in one transaction.
-2. After Inventory has released the stock, Orders changes the order from `CONFIRMED` to `CANCELLED` (compare-and-set)
-   and writes the event to the outbox, both in one transaction. Only the request that wins the compare-and-set writes
-   an event. A repeated or concurrent cancellation of the same order therefore writes no second event.
-3. The outbox relay publishes it like `order.created.v1`: persistent, with publisher confirms, at-least-once.
+   Orders tries once in the request. If Inventory is unavailable or its answer is lost, Orders keeps retrying with
+   backoff in `CancellationRecoveryJob`, also after a restart, until it has received Inventory's `200`.
+   A replay after a lost answer returns the same released lines and does not change stock again.
+3. Only with that confirmation does Orders change the order from `CANCELLATION_PENDING` to `CANCELLED` (compare-and-set)
+   and write the event, with the lines Inventory reports as released, to the outbox, both in one transaction.
+   Only the attempt that wins the compare-and-set writes an event. Repeated or concurrent requests and internal
+   retries therefore write no second event.
+4. The outbox relay publishes it like `order.created.v1`: persistent, with publisher confirms, at-least-once.
+
+The payload, schema, routing key and AMQP properties do not depend on whether the release was confirmed in the
+request (`200`) or later by the recovery job (`202` first). `occurredAt` is the time the order became `CANCELLED`.
 
 ```json
 {
@@ -182,11 +191,14 @@ For `order.cancelled.v1`:
 | Check | Proves |
 |---|---|
 | `OrderCancelledEventV1SchemaTest` (Orders unit test) | the serializer output and the checked-in example conform; the schema rejects an extra property at each level and out-of-range values |
-| `OrderServiceTest.cancel*` (Orders unit test) | release happens before the status change and the outbox write; repeated, concurrent-loser, unknown, never-confirmed and Inventory-failure cases write no event |
+| `OrderCancellationServiceTest` (Orders unit test) | acceptance before the release, release before the status change and the outbox write; pending, repeated, concurrent-loser, unknown, never-confirmed and Inventory-failure cases write no event |
+| `CancellationRecoveryIntegrationTest` (Orders, real PostgreSQL) | failed attempts keep the order pending with no event; recovery completes it with exactly one event; a pending row left by a stopped process is completed; lease and backoff; concurrent requests and recovery runs give one event |
+| `InventoryClientReleaseTest` (Orders, local HTTP server) | late answer (read timeout), connection closed without answer, 5xx/404 and connection refused all count as "release not confirmed" |
 | `OrderCancelledListenerTest` (Notifications unit test) | the checked-in example is accepted as one `ORDER_CANCELLED` notification; other versions/types and unreadable JSON are rejected without requeue |
 | `NotificationRepositoryIntegrationTest` (Notifications, real PostgreSQL) | the same `eventId` stored twice gives one row; a second `ORDER_CANCELLED` for an order is ignored; `ORDER_CONFIRMED` is kept |
 | `OrderCancelledEventContractTest` (black-box, queue `smoke.order-cancelled.<random>`) | the published payload conforms; AMQP properties; released quantities; `occurredAt` = order `updatedAt`; a repeated cancel publishes no second event; a **byte-for-byte re-publication** of the captured message (same `message_id`/`eventId`) creates no second notification |
-| `OrderCancellationSmokeTest` (black-box) | `200`/`404`/`409`/`400`, exact stock restoration, untouched other reservations, idempotent repeat, six concurrent requests releasing once |
+| `OrderCancellationSmokeTest` (black-box) | `200`/`404`/`409`/`400`, exact stock restoration, untouched other reservations, idempotent repeat, six concurrent requests (`200`/`202`) releasing once |
+| `CancellationRecoverySmokeTest` (black-box, `inventory` stopped / `inventory-faults` proxy) | for both failure modes, no event while pending, then exactly one conformant event with the released quantities and correct AMQP properties after automatic recovery |
 
 The re-publication uses the local development `admin` broker user (`-Drabbitmq.adminUser`, `-Drabbitmq.adminPassword`).
 The `smoke_observer` user may not write to `orders.events`.

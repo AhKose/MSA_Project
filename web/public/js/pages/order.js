@@ -34,8 +34,11 @@ const STATUS = {
   PENDING: { title: 'Order in progress', tone: 'warn' },
   REJECTED: { title: 'Order not placed', tone: 'err' },
   FAILED: { title: 'Order failed', tone: 'err' },
+  CANCELLATION_PENDING: { title: 'Cancellation in progress', tone: 'warn' },
   CANCELLED: { title: 'Order cancelled', tone: 'info' },
 };
+// Statuses whose page shows (or waits for) the ORDER_CANCELLED notification.
+const CANCELLING = new Set(['CANCELLATION_PENDING', 'CANCELLED']);
 
 let currentOrder = null;
 let products = new Map();
@@ -68,10 +71,16 @@ function renderOrder(order) {
   const justPlaced = sessionStorage.getItem('msa-demo.just-placed') === order.orderId;
   if (justPlaced) sessionStorage.removeItem('msa-demo.just-placed');
   $('order-placed-banner').hidden = !(justPlaced && order.status === 'CONFIRMED');
-  // Only a confirmed order can be cancelled (in full).
+  // Only a confirmed order can be cancelled (in full). An accepted cancellation completes on its own.
   cancelSection.hidden = order.status !== 'CONFIRMED';
+  $('cancel-in-progress').hidden = order.status !== 'CANCELLATION_PENDING';
   showCancelStep('start');
   showOnly(content, loading, notFound, error, content);
+  if (order.status === 'CANCELLATION_PENDING') {
+    watchPendingCancellation();
+  } else {
+    watching++; // stop a running watch
+  }
 }
 
 function fillNotification(prefix, n) {
@@ -81,12 +90,13 @@ function fillNotification(prefix, n) {
   $(`${prefix}-created`).textContent = formatDateTime(n.createdAt);
 }
 
-// Confirmed orders show their ORDER_CONFIRMED notification. Cancelled orders keep showing it and also show
-// their ORDER_CANCELLED notification. Each one has its own pending state until the Notifications API returns it.
+// Confirmed orders show their ORDER_CONFIRMED notification. Cancelled (or cancelling) orders keep showing it and
+// also show, or wait for, their ORDER_CANCELLED notification. Each one has its own pending state until the
+// Notifications API returns it. The cancellation notification only exists once the order is CANCELLED.
 let polling = 0;
 async function pollNotifications() {
   const mine = ++polling;
-  const wantCancellation = currentOrder.status === 'CANCELLED';
+  const wantCancellation = CANCELLING.has(currentOrder.status);
   let confirmed = null;
   let cancelled = null;
   const render = (timedOut) => {
@@ -123,6 +133,30 @@ function showNoNotification(status) {
   showOnly(none, pending, card, cancelPending, cancelCard, timeout, none);
 }
 
+// While a cancellation is pending, Orders completes it on its own (it retries Inventory). The page re-reads the
+// order until its status changes, with no user action and no new cancel request. Unbounded on purpose: Inventory
+// may be away for a while. The interval grows to WATCH_MAX_MS. Temporary errors keep watching.
+const WATCH_FIRST_MS = 1000;
+const WATCH_MAX_MS = 5000;
+let watching = 0;
+async function watchPendingCancellation() {
+  const mine = ++watching;
+  let delay = WATCH_FIRST_MS;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, delay));
+    if (mine !== watching) return;
+    const res = await api.getOrder(orderId);
+    if (mine !== watching) return;
+    if (res.ok && res.body && res.body.status !== 'CANCELLATION_PENDING') {
+      renderOrder(res.body);
+      pollNotifications();
+      if (res.body.status === 'CANCELLED') toast('Cancellation complete. All items were returned to stock.');
+      return;
+    }
+    delay = Math.min(Math.round(delay * 1.5), WATCH_MAX_MS);
+  }
+}
+
 // ---- full cancellation ------------------------------------------------------------------------------------
 
 function showCancelStep(step) {
@@ -142,10 +176,13 @@ async function cancelOrder() {
   setCancelBusy(true);
   cancelError.hidden = true;
   const res = await api.cancelOrder(orderId);
-  if (res.ok && res.body && res.body.status === 'CANCELLED') {
-    renderOrder(res.body);
+  // 200: done. 202: accepted durably, Orders completes it once Inventory has confirmed the release.
+  if ((res.status === 200 || res.status === 202) && res.body && CANCELLING.has(res.body.status)) {
+    renderOrder(res.body); // a pending order starts the status watch
     pollNotifications();
-    toast('Order cancelled. All items were returned to stock.');
+    toast(res.body.status === 'CANCELLED'
+      ? 'Order cancelled. All items were returned to stock.'
+      : 'Cancellation accepted. It completes automatically; this page updates by itself.');
     return;
   }
   if (res.status === 409 || res.status === 404) {
@@ -154,11 +191,17 @@ async function cancelOrder() {
     load();
     return;
   }
-  // Inventory unavailable (503), gateway or network error: nothing changed, the user can retry.
+  // Gateway or network error: the request may or may not have reached Orders. Ask Orders what happened.
+  const now = await api.getOrder(orderId);
+  if (now.ok && now.body && CANCELLING.has(now.body.status)) {
+    renderOrder(now.body);
+    pollNotifications();
+    return;
+  }
   setCancelBusy(false);
   $('cancel-error-detail').textContent = res.status === 0
     ? res.body.detail
-    : 'Nothing was changed: the order is still confirmed and its items are still reserved. Please try again.';
+    : 'The order is still confirmed and its items are still reserved. Please try again.';
   cancelError.hidden = false;
 }
 
@@ -192,7 +235,7 @@ async function load() {
     return;
   }
   renderOrder(res.body);
-  if (res.body.status === 'CONFIRMED' || res.body.status === 'CANCELLED') {
+  if (res.body.status === 'CONFIRMED' || CANCELLING.has(res.body.status)) {
     pollNotifications();
   } else {
     showNoNotification(res.body.status);

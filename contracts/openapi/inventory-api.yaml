@@ -139,6 +139,8 @@ paths:
         becomes RELEASED. A released reservation no longer counts towards `reserved`. It is kept, with its
         lines, for traceability. Other products and other reservations are not touched.
         Idempotent: releasing an already released reservation returns it unchanged (200) and does not change stock.
+        Orders relies on this. It calls the release again until it has received a 200, so a release whose answer was
+        lost on the way back is confirmed by the replay with the same lines, and the stock still changes only once.
         A released reservation cannot be reserved again (`POST /api/reservations` answers 409 reservation-conflict).
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }

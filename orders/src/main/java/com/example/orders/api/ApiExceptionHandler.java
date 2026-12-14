@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.example.orders.domain.OrderCancellationService;
 import com.example.orders.domain.OrderService;
 
 /** Maps failures to RFC 9457 problem details, as documented in contracts/openapi/orders-api.yaml. */
@@ -76,8 +77,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return p;
     }
 
-    @ExceptionHandler(OrderService.OrderNotCancellableException.class)
-    ProblemDetail orderNotCancellable(OrderService.OrderNotCancellableException e) {
+    @ExceptionHandler(OrderCancellationService.OrderNotCancellableException.class)
+    ProblemDetail orderNotCancellable(OrderCancellationService.OrderNotCancellableException e) {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "Only confirmed orders can be cancelled. This order was never confirmed, so nothing was reserved.");
         p.setType(ORDER_NOT_CANCELLABLE);
@@ -87,19 +88,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return p;
     }
 
-    @ExceptionHandler(OrderService.CancellationFailedException.class)
-    ProblemDetail cancellationFailed(OrderService.CancellationFailedException e) {
-        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "Inventory could not release the reservation. The order is still CONFIRMED; try again.");
-        p.setType(INVENTORY_UNAVAILABLE);
-        p.setTitle("Inventory unavailable");
-        p.setProperty("orderId", e.orderId());
-        p.setProperty("orderStatus", "CONFIRMED");
-        return p;
-    }
-
-    @ExceptionHandler(OrderService.OrderNotFoundException.class)
-    ProblemDetail orderNotFound(OrderService.OrderNotFoundException e) {
+    @ExceptionHandler(OrderCancellationService.OrderNotFoundException.class)
+    ProblemDetail orderNotFound(OrderCancellationService.OrderNotFoundException e) {
         return notFound(new NotFoundException(e.getMessage()));
     }
 

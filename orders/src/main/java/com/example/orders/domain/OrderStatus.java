@@ -9,6 +9,11 @@ public enum OrderStatus {
     REJECTED,
     /** Inventory could not be reached; the outcome of the reservation is unknown. */
     FAILED,
-    /** Was CONFIRMED; Inventory released the whole reservation and order.cancelled.v1 is queued in the outbox. */
+    /**
+     * Was CONFIRMED; full cancellation is durably accepted, but Inventory has not yet confirmed the release
+     * (it was unavailable or its answer was lost). Orders retries until it has. No event is published yet.
+     */
+    CANCELLATION_PENDING,
+    /** Inventory confirmed the release of the whole reservation; order.cancelled.v1 is queued in the outbox. */
     CANCELLED
 }

@@ -102,7 +102,7 @@ class OrderCancellationSmokeTest {
     }
 
     @Test
-    @DisplayName("concurrent cancel requests release the stock once and create one notification")
+    @DisplayName("concurrent cancel requests (200 or 202) release the stock once and create one notification")
     void concurrentCancelsReleaseOnce() throws Exception {
         UUID orderId = Api.confirmedOrder(ordered(MOUSE, 3));
         Map<String, Api.Stock> before = Api.stock();
@@ -121,10 +121,14 @@ class OrderCancellationSmokeTest {
             pool.shutdownNow();
         }
 
+        // The request that wins completes it (200). Requests that arrive while it is pending get 202.
         assertThat(responses).as("all concurrent cancels").allSatisfy(r -> {
-            assertThat(r.status()).as("status, body=%s", r.raw()).isEqualTo(200);
-            assertThat(r.body().get("status").asText()).isEqualTo("CANCELLED");
+            assertThat(r.status()).as("status, body=%s", r.raw()).isIn(200, 202);
+            assertThat(r.body().get("status").asText()).isEqualTo(r.status() == 200 ? "CANCELLED" : "CANCELLATION_PENDING");
         });
+        assertThat(responses).as("the winning request").anyMatch(r -> r.status() == 200);
+        Await.until("order " + orderId + " CANCELLED", () ->
+                "CANCELLED".equals(Api.get("/api/orders/" + orderId).body().get("status").asText()) ? true : null);
         assertThat(Api.stock().get(MOUSE)).as("stock of %s released exactly once", MOUSE).isEqualTo(
                 new Api.Stock(before.get(MOUSE).available() + 3, before.get(MOUSE).reserved() - 3));
         Api.awaitCancellationNotification(orderId);

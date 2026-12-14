@@ -39,6 +39,14 @@
           <span class="badge" data-testid="order-status"></span>
         </div>
         <ul class="order-items" data-testid="order-items" aria-label="Ordered items"></ul>
+        <div class="order-cancel" data-testid="cancel-in-progress" role="status" hidden>
+          <div class="notification-pending">
+            <span class="spinner" aria-hidden="true"></span>
+            <span><strong>Cancellation in progress.</strong> Your cancellation is accepted and will complete
+              automatically once your items are back in stock. This page updates by itself; there is no need to
+              cancel again.</span>
+          </div>
+        </div>
         <div class="order-cancel" data-testid="cancel-section" hidden>
           <div class="cancel-start" data-testid="cancel-start">
             <button type="button" class="btn btn-secondary" data-testid="cancel-order">Cancel order</button>

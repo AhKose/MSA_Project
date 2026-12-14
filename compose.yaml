@@ -85,7 +85,9 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: orders_svc
       RABBITMQ_PASSWORD: orders_rabbit_pw
-      INVENTORY_BASE_URL: http://inventory:8080
+      # Overridable so cancellation recovery can be exercised against the running stack, e.g. through the
+      # fault proxy below:  ORDERS_INVENTORY_BASE_URL=http://inventory-faults:8080 docker compose up -d --no-deps --wait orders
+      INVENTORY_BASE_URL: ${ORDERS_INVENTORY_BASE_URL:-http://inventory:8080}
     depends_on:
       postgres:
         condition: service_healthy
@@ -133,6 +135,17 @@ services:
         condition: service_healthy
       notifications:
         condition: service_healthy
+
+  # Fault injection for tests and demos only; profile "faults", so `up` does not start it.
+  # Forwards every call to Inventory unchanged, except POST /api/reservations/{orderId}/release: that one is still
+  # delivered to Inventory (which applies it), but its answer is discarded and the caller gets 502, i.e. a
+  # successful release whose response was lost. See README "Cancellation recovery".
+  inventory-faults:
+    profiles: ["faults"]
+    image: nginx:1.30.8-alpine3.24
+    restart: "no"
+    volumes:
+      - ./infra/faults/inventory-lost-release-response.conf:/etc/nginx/conf.d/default.conf:ro
 
   # One-shot tool, not started by `up`:  docker compose run --rm demo-data
   # Upserts the products in demo-data/products.json, setting each available quantity to the listed value.

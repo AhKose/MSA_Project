@@ -371,6 +371,65 @@ class BrowserSmokeTest {
         assertThat(Api.notificationsFor(UUID.fromString(orderId), "ORDER_CANCELLED")).hasSize(1);
     }
 
+    @Test
+    @DisplayName("order detail page: cancellation accepted while Inventory is down shows 'in progress', then CANCELLED by itself")
+    void pendingCancellationCompletesWithoutResubmitting() {
+        Api.Response created = Api.checkout(Map.of("HB-004", 2), Api.Contact.unique());
+        assertThat(created.status()).as("checkout, body=%s", created.raw()).isEqualTo(201);
+        String orderId = created.body().get("orderId").asText();
+        Map<String, Api.Stock> before = Api.stock();
+        List<String> cancelRequests = new java.util.concurrent.CopyOnWriteArrayList<>();
+        page.onRequest(r -> {
+            if (r.url().endsWith("/cancel")) {
+                cancelRequests.add(r.method() + " " + r.url());
+            }
+        });
+
+        page.navigate(Env.BASE_URL + "/orders/" + orderId);
+        assertThat(page.getByTestId("notification-type"))
+                .hasText("ORDER_CONFIRMED", new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+
+        Compose.stop("inventory");
+        try {
+            page.getByTestId("cancel-order").click();
+            Response accepted = page.waitForResponse(r -> r.url().endsWith("/api/orders/" + orderId + "/cancel"),
+                    () -> page.getByTestId("cancel-order-confirm").click());
+            assertThat(accepted.status()).as("cancel while Inventory is down").isEqualTo(202);
+
+            assertThat(page.getByTestId("order-status")).hasText("CANCELLATION_PENDING");
+            assertThat(page.getByTestId("order-title")).hasText("Cancellation in progress");
+            assertThat(page.getByTestId("cancel-in-progress")).isVisible();
+            assertThat(page.getByTestId("cancel-in-progress")).containsText("no need to cancel again");
+            assertThat(page.getByTestId("cancel-section")).isHidden();
+            assertThat(page.getByTestId("cancel-notification-pending")).isVisible();
+            assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
+
+            // A reload while pending shows the same state.
+            page.reload();
+            assertThat(page.getByTestId("order-status")).hasText("CANCELLATION_PENDING");
+            assertThat(page.getByTestId("cancel-in-progress")).isVisible();
+            page.waitForTimeout(2_000);
+            assertThat(page.getByTestId("order-status")).hasText("CANCELLATION_PENDING");
+        } finally {
+            Compose.startAndWaitNoDeps("inventory"); // Inventory comes back; the page is not touched.
+        }
+
+        // No click: the page notices completion and shows the cancellation notification.
+        assertThat(page.getByTestId("order-status"))
+                .hasText("CANCELLED", new LocatorAssertions.HasTextOptions().setTimeout(60_000));
+        assertThat(page.getByTestId("cancel-in-progress")).isHidden();
+        assertThat(page.getByTestId("cancel-notification-order-id"))
+                .hasText(orderId, new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("cancel-notification-type")).hasText("ORDER_CANCELLED");
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
+        assertThat(cancelRequests).as("cancel requests sent by the page").hasSize(1);
+
+        Map<String, Api.Stock> after = Api.stock();
+        assertThat(after.get("HB-004")).as("HB-004 after recovery")
+                .isEqualTo(new Api.Stock(before.get("HB-004").available() + 2, before.get("HB-004").reserved() - 2));
+        assertThat(Api.notificationsFor(UUID.fromString(orderId), "ORDER_CANCELLED")).hasSize(1);
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------------
 
     void addFromProductPage(String sku, int quantity) {
