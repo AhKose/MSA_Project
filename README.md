@@ -204,7 +204,7 @@ They are regenerated against the running stack with `./mvnw -f system-tests/pom.
 | 7. Confirm | Check out again | Redirect to **`/orders/{orderId}`**: order ID, items, quantities, status `CONFIRMED`; a **pending** state until the notification exists | [desktop](docs/screenshots/desktop-7-order-pending-notification.png) · [narrow](docs/screenshots/mobile-7-order-pending-notification.png) |
 | 8. Notification | Wait (normally < 1 s) | The notification returned by the Notifications API; the cart is now empty | [desktop](docs/screenshots/desktop-8-order-confirmed.png) · [narrow](docs/screenshots/mobile-8-order-confirmed.png) |
 | 9. Reopen | Copy the `/orders/{orderId}` URL into another browser | The same order page, built only from the URL | [empty cart](docs/screenshots/desktop-9-cart-empty.png) |
-| 10. Cancel | On a confirmed order's page, *Cancel order*, then *Yes, cancel order* (*Keep order* changes nothing) | Status `CANCELLED`, "Your order is cancelled", no cancel action any more; the `ORDER_CANCELLED` notification appears above the kept confirmation notification. The catalog shows the stock back. | (no screenshot yet) |
+| 10. Cancel | On a confirmed order's page, *Cancel order*, then *Yes, cancel order* (*Keep order* changes nothing) | Status `CANCELLED`, "Your order is cancelled", no cancel action any more; the `ORDER_CANCELLED` notification appears above the kept confirmation notification. The catalog shows the stock back. If Inventory is down (`docker compose stop inventory`), the page shows *Cancellation in progress* (`CANCELLATION_PENDING`) and turns to `CANCELLED` by itself after `docker compose start inventory`. | (no screenshot yet) |
 
 To simulate "someone else buys" from a terminal (all through public APIs):
 
@@ -285,24 +285,51 @@ and `forbidden` (403, from the gateway for internal operations).
 
 ### Full cancellation
 
-`POST /api/orders/{orderId}/cancel` (no body, through the gateway like every `/api/orders*` call) cancels a **confirmed** order completely:
+`POST /api/orders/{orderId}/cancel` (no body, through the gateway like every `/api/orders*` call) cancels a **confirmed** order
+completely. The cancellation recovers by itself when Inventory is temporarily unavailable or its answer is lost.
 
-1. Orders loads the order. Unknown → `404`. Already `CANCELLED` → `200` with the order, and nothing else happens
-   (no Inventory call, no event). `PENDING`, `REJECTED` or `FAILED` (never confirmed) → `409`, problem type `order-not-cancellable`.
-2. Orders calls Inventory's internal `POST /api/reservations/{orderId}/release`. **Inventory decides and changes the stock.**
+1. Orders loads the order. Unknown → `404`. Already `CANCELLED` → `200` with the order. Already `CANCELLATION_PENDING` → `202` with
+   the order. In both repeat cases nothing else happens: no Inventory call and no event. `PENDING`, `REJECTED` or `FAILED` (never
+   confirmed) → `409`, problem type `order-not-cancellable`.
+2. **Accept durably.** In one Orders transaction: `CONFIRMED` → `CANCELLATION_PENDING` (conditional update; one of several
+   concurrent requests wins) plus a row in `order_cancellations` (attempt count, next attempt time, last error). From here on the
+   cancellation survives an Orders restart.
+3. **Release.** Orders calls Inventory's internal `POST /api/reservations/{orderId}/release`. **Inventory decides and changes the stock.**
    In one transaction it locks the reservation row, adds each reserved quantity back to its own SKU's `available`, and marks the
-   reservation `RELEASED`, so it no longer counts in `reserved`. Other products and reservations are untouched. A repeated release
-   returns the same released reservation and changes nothing. If Inventory is unreachable, Orders answers `503` and the order stays `CONFIRMED`.
-3. In one Orders transaction: `CONFIRMED` → `CANCELLED` as a conditional update (`updatedAt` = cancellation time), plus
-   **`order.cancelled.v1`** in the outbox, with the quantities Inventory reported as released. Only the request that wins the status change writes the
-   event, so concurrent requests still yield one logical event. The answer is `200` with the unchanged order response shape.
-4. Notifications consumes the event from `notifications.order-cancelled.v1` and stores one `ORDER_CANCELLED` notification.
+   reservation `RELEASED`, so it no longer counts in `reserved`. Other products and reservations are untouched. The call is
+   idempotent: a repeat returns the same released reservation and changes nothing, so the stock is released **once**.
+4. **Complete, only with Inventory's `200`.** In one Orders transaction: `CANCELLATION_PENDING` → `CANCELLED` (conditional update;
+   `updatedAt` = cancellation time), **`order.cancelled.v1`** into the outbox with the quantities from Inventory's answer, and the
+   `order_cancellations` row marked completed. The request answers `200`.
+5. **Otherwise recover.** If Inventory is unreachable, times out (`INVENTORY_TIMEOUT`, default 3 s), or its successful answer is lost,
+   the request answers **`202`** with status `CANCELLATION_PENDING` and nothing is published. Orders' `CancellationRecovery` job
+   (every 1 s) claims due rows with `FOR UPDATE SKIP LOCKED` and repeats steps 3–4. The first retry waits for the in-flight request
+   attempt to end (1 s + 2 × timeout); later retries back off 2 s, 4 s, 8 s, then every 10 s. The `CANCELLATION_RETRY_*` variables
+   tune this. Once Inventory answers, the order becomes `CANCELLED` without another request. Whichever caller wins step 4's status
+   change (request or recovery job) writes the one event.
+6. Notifications consumes the event from `notifications.order-cancelled.v1` and stores one `ORDER_CANCELLED` notification.
    It ignores re-deliveries (unique `event_id`), and a partial unique index allows only one cancellation notification per order.
    The order's `ORDER_CONFIRMED` notification stays.
 
-The order page shows *Cancel order* only for confirmed orders and asks for confirmation inline. After the `200` it shows
-`CANCELLED` and polls the Notifications API until the `ORDER_CANCELLED` notification exists.
+The order page shows *Cancel order* only for confirmed orders and asks for confirmation inline. After a `200` it shows `CANCELLED`
+and polls the Notifications API until the `ORDER_CANCELLED` notification exists. After a `202`, or when a pending order is opened,
+it shows *Cancellation in progress* and re-reads the order every 2 s. As soon as the order is `CANCELLED` it switches to the
+cancelled state and waits for the notification, without the user cancelling again.
 Reservation rows are kept as `RELEASED` for traceability, and `GET /api/reservations/{orderId}` shows `status` and `releasedAt`.
+
+**Exercising the failure modes against the running stack.** Inventory unavailable: `docker compose stop inventory`, cancel (→ `202`),
+then `docker compose start inventory`. Lost answer: start the optional proxy, point Orders at it, and make it drop Inventory's
+answers. The release still happens in Inventory:
+
+```bash
+docker compose --profile faults up -d inventory-proxy
+INVENTORY_BASE_URL=http://inventory-proxy:8080 docker compose up -d --wait orders
+curl -s -X POST localhost:8474/proxies/inventory/toxics -H 'Content-Type: application/json' \
+  -d '{"name":"drop","type":"timeout","stream":"downstream","attributes":{"timeout":0}}'
+# cancel a confirmed order → 202; GET /api/reservations/{id} already shows RELEASED, the order stays CANCELLATION_PENDING
+curl -s -X DELETE localhost:8474/proxies/inventory/toxics/drop          # answers flow again → order becomes CANCELLED
+docker compose up -d --wait orders && docker compose --profile faults rm -s -f inventory-proxy   # back to normal
+```
 
 ### Event contracts
 
@@ -339,6 +366,7 @@ and for a confirmed order an inline-confirmed *Cancel order* action with busy an
 | One service only | `./mvnw -f orders/pom.xml verify` (or `inventory`, `notifications`) | same |
 | **Black-box smoke tests** | `./mvnw -f system-tests/pom.xml test` | running stack (`docker compose up --wait`), Docker CLI on PATH |
 | **Browser journeys** | `./mvnw -f system-tests/pom.xml test -Pbrowser` | running stack |
+| **Cancellation recovery** | `./mvnw -f system-tests/pom.xml test -Precovery` | running stack; stops/restarts `inventory` and `orders`, starts the `inventory-proxy` (profile `faults`, image `ghcr.io/shopify/toxiproxy`) on API port `8474` (`-Dtoxiproxy.port`, `TOXIPROXY_API_PORT`); restores the stack afterwards |
 | README screenshots | `./mvnw -f system-tests/pom.xml test -Pscreenshots` | running stack; writes `docs/screenshots/` |
 
 The system tests never start the stack. They reset demo stock themselves with the documented
@@ -367,6 +395,7 @@ per test in `system-tests/target/test-artifacts/`.
 | `insufficientStockKeepsCart` | cart holds 3 cable organizers, another customer buys 1 → checkout shows the shortage, stays on `/checkout`, **cart and form retained**, stock identical, reservation `404`, order `REJECTED`; then *Change to 2* → successful checkout; no notification for the rejected attempt |
 | `reopenOrderByDirectUrl` | a fresh browser context opens `/orders/{id}` directly and after reload: status, items, notification; unknown ID → not-found state |
 | `pendingNotificationState` | with Notifications stopped, the order page shows the pending state; after `up --wait notifications` the notification appears |
+| `pendingCancellationCompletesWithoutResubmitting` | Inventory stopped → *Cancel order* → `202`, page shows *Cancellation in progress* / `CANCELLATION_PENDING`, no cancel action, confirmation kept; reload keeps it; Inventory started → the page turns `CANCELLED` and shows the `ORDER_CANCELLED` notification without another click; exact stock release, one notification |
 | `cancelOrderFromDetailPage` | confirmed order page → *Cancel order* → *Keep order* changes nothing → *Yes, cancel order* → `CANCELLED`, banner, cancel action gone, `ORDER_CANCELLED` notification with the same order ID, confirmation notification still shown; exact stock release; after reload still cancelled with both notifications |
 
 Test settings (pass with `-D...`): `ui.baseUrl` (default `http://localhost:8080`), `rabbitmq.port` (default `5672`),
@@ -391,7 +420,7 @@ Test settings (pass with `-D...`): `ui.baseUrl` (default `http://localhost:8080`
 | 13 | **RFC 9457 problem details**, plus structured `fieldErrors` | One error format. The UI maps server validation onto fields. | — |
 | 14 | **Contracts tested at three levels** (producer, consumer, black-box payload) | Catches drift on either side and in the real wiring. | OpenAPI is hand-written and checked by behaviour, not generated. |
 | 15 | **Each service is a separate Maven project** sharing the root Maven Wrapper | Independent builds with no shared code library. | Dockerfiles use the repository root as build context. |
-| 16 | **Cancellation = synchronous release in Inventory, then status change + event in one Orders transaction** | The customer gets an immediate, final answer; stock has one authority; the event is only published after the stock is back. Idempotent release + conditional status update give one logical event without distributed transactions. | A crash between release and the Orders commit leaves the order `CONFIRMED` with its stock released until the cancellation is retried (see §9). |
+| 16 | **Cancellation = durable acceptance in Orders, then idempotent release in Inventory, then status change + event in one Orders transaction; a recovery job retries unconfirmed releases** | Usually the customer gets an immediate, final answer (`200`). A temporary Inventory failure or a lost answer is absorbed (`202`, completed automatically, also after a restart) instead of failing the request. Stock has one authority. The event is only published after Inventory confirmed the release. Idempotent release + conditional status updates give one release and one logical event without distributed transactions. | Between acceptance and completion the order is `CANCELLATION_PENDING` while its stock may already be released. Clients must handle `202` and poll the order. |
 
 ## 8. Configuration
 
@@ -403,6 +432,10 @@ Override with environment variables or an `.env` file next to `compose.yaml`:
 | `RABBITMQ_AMQP_PORT` | `5672` | Host port for AMQP (used by the event contract test: `-Drabbitmq.port=<port>`) |
 | `RABBITMQ_UI_PORT` | `15672` | RabbitMQ management UI (user `admin`, password `admin_dev_pw`) |
 | `POSTGRES_ADMIN_PASSWORD`, `ORDERS_DB_PASSWORD`, `INVENTORY_DB_PASSWORD`, `NOTIFICATIONS_DB_PASSWORD` | dev values | Database credentials. Applied only when the `postgres-data` volume is first created. |
+| `INVENTORY_BASE_URL` | `http://inventory:8080` | Where Orders calls Inventory. Point it at `http://inventory-proxy:8080` (profile `faults`) to inject failures. |
+| `INVENTORY_TIMEOUT` | `3s` | Orders' connect and read timeout for Inventory calls. A release whose answer does not arrive in time stays pending and is retried. |
+| `CANCELLATION_RETRY_INITIAL_DELAY`, `CANCELLATION_RETRY_MAX_DELAY`, `CANCELLATION_RETRY_POLL_INTERVAL` | `1s`, `10s`, `1s` | Retry backoff for pending cancellations (Orders service environment; not passed through `compose.yaml` by default). |
+| `TOXIPROXY_API_PORT` | `8474` | Host port of the optional `inventory-proxy` API (profile `faults`, recovery tests). |
 
 Example: `UI_PORT=9090 docker compose up --wait` (PowerShell: `$env:UI_PORT=9090; docker compose up --wait`).
 
@@ -412,9 +445,9 @@ PostgreSQL is not published on the host. Use `docker compose exec postgres psql 
 ## 9. Known limitations (deliberate; later tasks)
 
 - **Only full cancellation.** No partial cancellation, reservation expiry, payment or shipping. Reservations are released only by a full cancellation.
-- **Cancellation is retried by the caller, not reconciled.** If Orders crashes or loses its database after Inventory released the
-  stock but before it commits `CANCELLED`, the order stays `CONFIRMED` while its reservation is `RELEASED`. Repeating
-  `POST /api/orders/{id}/cancel` completes it (the release is idempotent), but nothing retries it automatically.
+- **Pending cancellations retry forever.** A cancellation whose release Inventory never confirms stays `CANCELLATION_PENDING` and is
+  retried every `CANCELLATION_RETRY_MAX_DELAY` (10 s). An example is a `404` because Inventory lost the reservation. Nothing alerts
+  on this; `order_cancellations.attempts` and `last_error` in the Orders database show it.
 - **No compensation or reconciliation.** If Inventory reserves but its response is lost, or Orders crashes between
   the reservation and the confirmation, the order stays `FAILED`/`PENDING` while the reservation exists.
 - **No event evolution yet.** Checkout details are deliberately not in `order.created.v1`.
@@ -434,6 +467,7 @@ contracts/openapi/           HTTP contracts (OpenAPI 3.1; Orders and Inventory 1
 contracts/events/            order.created v1 and order.cancelled v1 JSON Schemas, example payloads, routing & versioning
 infra/postgres/init/         per-service databases, roles, privileges
 infra/rabbitmq/              broker config, topology, users, permissions
+infra/toxiproxy/             proxy definition for the optional fault-injection service inventory-proxy (profile "faults")
 web/nginx.conf               page routes, API routing, method restrictions
 web/public/                  storefront pages, css/, js/ (pages + shared modules), images/products/ (CC0 SVGs + CREDITS.md)
 demo-data/products.json      demo catalog: products, descriptions, image paths, alt text, stock

@@ -19,13 +19,26 @@ spring:
     password: ${RABBITMQ_PASSWORD:orders_rabbit_pw}
     # Required by OutboxPublisher (waitForConfirmsOrDie).
     publisher-confirm-type: simple
+  task:
+    scheduling:
+      pool:
+        # OutboxPublisher and CancellationRecovery run independently: a slow Inventory call during
+        # cancellation recovery must not delay event publication.
+        size: 2
 
 orders:
   inventory-base-url: ${INVENTORY_BASE_URL:http://localhost:8081}
-  inventory-timeout: 3s
+  inventory-timeout: ${INVENTORY_TIMEOUT:3s}
   events-exchange: orders.events
   outbox:
     poll-interval-ms: 250
+  # Pending full cancellations (Inventory unavailable or its answer lost) are retried by CancellationRecovery:
+  # first retry after initial-delay, then doubled per attempt up to max-delay.
+  cancellation-retry:
+    poll-interval: ${CANCELLATION_RETRY_POLL_INTERVAL:1s}
+    initial-delay: ${CANCELLATION_RETRY_INITIAL_DELAY:1s}
+    max-delay: ${CANCELLATION_RETRY_MAX_DELAY:10s}
+    batch-size: 20
 
 management:
   endpoints:

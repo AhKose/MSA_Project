@@ -49,13 +49,28 @@ public class OrderRepository {
     }
 
     /**
-     * CONFIRMED -> CANCELLED as a conditional update, so that of several concurrent cancellations exactly one wins.
+     * CONFIRMED -> CANCELLATION_PENDING as a conditional update: of several concurrent cancellation requests exactly
+     * one accepts the cancellation.
+     *
+     * @return true if this call changed the status
+     */
+    public boolean markCancellationPending(UUID id, Instant now) {
+        return transition(id, OrderStatus.CONFIRMED, OrderStatus.CANCELLATION_PENDING, now);
+    }
+
+    /**
+     * CANCELLATION_PENDING -> CANCELLED as a conditional update: of the request path and the recovery job, exactly one
+     * completes the cancellation (and writes its event).
      *
      * @return true if this call changed the status
      */
     public boolean markCancelled(UUID id, Instant now) {
+        return transition(id, OrderStatus.CANCELLATION_PENDING, OrderStatus.CANCELLED, now);
+    }
+
+    private boolean transition(UUID id, OrderStatus from, OrderStatus to, Instant now) {
         return jdbc.sql("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
-                .params(OrderStatus.CANCELLED.name(), Timestamp.from(now), id, OrderStatus.CONFIRMED.name())
+                .params(to.name(), Timestamp.from(now), id, from.name())
                 .update() == 1;
     }
 

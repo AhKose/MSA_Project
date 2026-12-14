@@ -85,7 +85,9 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: orders_svc
       RABBITMQ_PASSWORD: orders_rabbit_pw
-      INVENTORY_BASE_URL: http://inventory:8080
+      # Overridable to exercise Inventory failures, e.g. INVENTORY_BASE_URL=http://inventory-proxy:8080 (profile "faults").
+      INVENTORY_BASE_URL: ${INVENTORY_BASE_URL:-http://inventory:8080}
+      INVENTORY_TIMEOUT: ${INVENTORY_TIMEOUT:-3s}
     depends_on:
       postgres:
         condition: service_healthy
@@ -155,6 +157,23 @@ services:
       - "--data-binary"
       - "@/demo/products.json"
       - "http://inventory:8080/api/products"
+    depends_on:
+      inventory:
+        condition: service_healthy
+
+  # Fault injection between Orders and Inventory, not started by `up` (profile "faults"). Used by the cancellation
+  # recovery tests to drop Inventory's answers while Inventory still processes the requests:
+  #   docker compose --profile faults up -d inventory-proxy
+  #   INVENTORY_BASE_URL=http://inventory-proxy:8080 docker compose up -d --wait orders
+  # Toxiproxy's API (add/remove "toxics") is published on 127.0.0.1:${TOXIPROXY_API_PORT:-8474}.
+  inventory-proxy:
+    profiles: ["faults"]
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+    volumes:
+      - ./infra/toxiproxy/toxiproxy.json:/config/toxiproxy.json:ro
+    ports:
+      - "127.0.0.1:${TOXIPROXY_API_PORT:-8474}:8474"
     depends_on:
       inventory:
         condition: service_healthy

@@ -124,6 +124,8 @@ paths:
         Other products and other reservations are unchanged.
         Idempotent per orderId: repeating the call returns the released reservation (200) and changes nothing.
         Concurrent calls are serialised on the reservation row, so stock is returned exactly once.
+        Orders relies on this: when it does not receive the answer (timeout, lost response) or Inventory is unavailable,
+        it repeats the call until it gets a 200, and uses the items of that answer for order.cancelled.v1.
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:

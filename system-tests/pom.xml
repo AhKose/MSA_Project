@@ -5,9 +5,10 @@
     ./mvnw -f system-tests/pom.xml test              # API/event/persistence smoke tests  (JUnit tag "smoke")
     ./mvnw -f system-tests/pom.xml test -Pbrowser    # Playwright storefront journeys    (JUnit tag "browser")
     ./mvnw -f system-tests/pom.xml test -Pscreenshots  # README screenshots -> docs/screenshots
+    ./mvnw -f system-tests/pom.xml test -Precovery     # cancellation recovery from Inventory failures (tag "recovery")
 
   Settings (system properties): ui.baseUrl (default http://localhost:8080), rabbitmq.host/port,
-  compose.dir (directory holding compose.yaml, default ..).
+  compose.dir (directory holding compose.yaml, default ..), toxiproxy.port (default 8474, recovery tests).
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -113,6 +114,13 @@
             <id>browser</id>
             <properties>
                 <test.groups>browser</test.groups>
+            </properties>
+        </profile>
+        <profile>
+            <!-- Cancellation recovery from Inventory failures: stops/restarts services and uses the "faults" proxy. -->
+            <id>recovery</id>
+            <properties>
+                <test.groups>recovery</test.groups>
             </properties>
         </profile>
         <profile>

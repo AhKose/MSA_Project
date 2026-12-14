@@ -1,0 +1,8 @@
+[
+  {
+    "name": "inventory",
+    "listen": "0.0.0.0:8080",
+    "upstream": "inventory:8080",
+    "enabled": true
+  }
+]

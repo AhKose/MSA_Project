@@ -120,11 +120,17 @@ Consequences for changes to v1:
 
 ## order.cancelled v1 (full cancellation)
 
-Published by Orders once per cancelled order, **after Inventory has released the whole reservation**.
-`POST /api/orders/{orderId}/cancel` first calls Inventory's internal `POST /api/reservations/{orderId}/release`. Then, in one
-database transaction, it changes the order from `CONFIRMED` to `CANCELLED` with a conditional update and writes the event to the
-outbox. Only the request that wins that status change writes an event. Repeated or concurrent cancellation requests
-therefore never create a second logical event (a second `eventId`). The relay is the same as for `order.created.v1`.
+Published by Orders once per cancelled order, **only after Orders has Inventory's confirmation that the whole reservation was
+released**. `POST /api/orders/{orderId}/cancel` first accepts the cancellation durably (`CONFIRMED` → `CANCELLATION_PENDING` plus a
+row in `order_cancellations`). Then it calls Inventory's internal, idempotent `POST /api/reservations/{orderId}/release`. When that
+call answers `200`, one Orders transaction changes the order from `CANCELLATION_PENDING` to `CANCELLED` with a conditional
+update, writes the event to the outbox and marks the cancellation completed.
+
+If the release is not confirmed (Inventory unavailable, timeout, or its successful answer lost), nothing is published. The order
+stays `CANCELLATION_PENDING`, and Orders' `CancellationRecovery` job repeats the release with backoff until Inventory answers `200`,
+also after an Orders restart. Only the caller that wins the status change writes an event, whether that is the request or the
+recovery job. Repeated requests, concurrent requests and internal retries therefore never create a second logical event (a second
+`eventId`). The relay is the same as for `order.created.v1`.
 
 ```json
 {
@@ -146,8 +152,8 @@ therefore never create a second logical event (a second `eventId`). The relay is
 | envelope, `data`, each item | closed: all shown fields required, no other fields (`additionalProperties: false` at every level) |
 | `eventId`, `data.orderId` | lowercase UUID; `eventId` is also the AMQP `message_id` and the de-duplication key |
 | `eventType`, `eventVersion`, `producer`, `data.status` | `order.cancelled`, `1`, `orders`, `CANCELLED` |
-| `occurredAt` | cancellation time, ISO 8601 with a timezone (Orders emits UTC `Z`). Equals the order's `updatedAt` after cancellation. |
-| `data.items` | the exact quantities Inventory released (taken from the release response), one line per SKU, any order, 1–20 lines |
+| `occurredAt` | cancellation time: when the order became `CANCELLED` (after Inventory's confirmation; for a recovered cancellation that is later than the request). ISO 8601 with a timezone (Orders emits UTC `Z`). Equals the order's `updatedAt` after cancellation. |
+| `data.items` | the exact quantities Inventory released (taken from the confirmed release response; a repeated release returns the same lines), one line per SKU, any order, 1–20 lines |
 | `sku` / `quantity` | 1–64 characters of `A–Z a–z 0–9 . _ -` / integer 1–1000 |
 
 AMQP properties: `content_type = application/json`, `message_id = <eventId>`, `type = order.cancelled.v1`,
@@ -167,12 +173,17 @@ Checks:
 - `OrderCancelledEventV1SchemaTest` (Orders): the serializer output conforms, and the schema rejects extra fields at
   each level, empty `items`, out-of-range quantity, invalid SKU, `occurredAt` without timezone, and a wrong `status`.
   The checked-in example conforms.
-- `OrderServiceTest` (Orders): the release happens before the status change and the outbox write. A repeated or lost-race
-  cancellation writes no event.
+- `OrderCancellationServiceTest` (Orders): acceptance, then release, then status change, outbox write and completion, in that
+  order. An unconfirmed release writes no event. A repeated, pending or lost-race cancellation writes no event.
+- `CancellationRecoveryPostgresTest` (Orders, real PostgreSQL): a pending cancellation survives a new service instance, is
+  claimed with backoff and completed by a retry with one outbox event. Concurrent requests and retries yield one event.
 - `OrderCancelledListenerTest` (Notifications): the example is accepted, and re-delivery stores nothing new. An
   `order.created` payload, another version and unreadable JSON are rejected without requeue.
 - `OrderCancelledEventContractTest` (black-box): the payload **actually published** conforms, and its AMQP properties and released
   quantities match. Repeating the cancellation publishes no second event for the order.
+- `CancellationRecoveryTest` (black-box, `-Precovery`): with Inventory stopped, and with Inventory's answers dropped by a proxy
+  after it applied the release, no event is published while the order is `CANCELLATION_PENDING`. After recovery exactly one
+  schema-valid event with the released quantities is published, and one notification is stored.
 
 ## Delivery guarantees
 

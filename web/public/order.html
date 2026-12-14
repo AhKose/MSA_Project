@@ -27,6 +27,14 @@
         <strong>Thank you, your order is placed.</strong>
         Bookmark this page: its address always shows the current order status.
       </div>
+      <div class="alert alert-warn" data-testid="order-cancellation-pending" role="status" tabindex="-1" hidden>
+        <strong>Cancellation in progress.</strong>
+        Your cancellation is accepted and will complete automatically once your items are released back to stock.
+        There is no need to cancel again; this page updates by itself.
+        <div data-testid="cancellation-check" hidden>
+          <button type="button" class="btn btn-secondary" data-testid="cancellation-check-again">Check status again</button>
+        </div>
+      </div>
       <div class="alert alert-ok" data-testid="order-cancelled-banner" role="status" tabindex="-1" hidden>
         <strong>Your order is cancelled.</strong>
         Every item was returned to stock. A cancellation notification follows below.

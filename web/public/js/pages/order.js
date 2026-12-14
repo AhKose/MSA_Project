@@ -5,6 +5,8 @@ import { h, showOnly, productImage, formatDateTime, setTitle } from '../ui.js';
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 90; // bounded: ~90 s, then a "check again" button
+const STATUS_POLL_INTERVAL_MS = 2000;
+const MAX_STATUS_POLLS = 300; // pending cancellation: ~10 min, then a "check again" button
 
 renderLayout(null);
 
@@ -31,6 +33,7 @@ const STATUS = {
   PENDING: { title: 'Order in progress', tone: 'warn' },
   REJECTED: { title: 'Order not placed', tone: 'err' },
   FAILED: { title: 'Order failed', tone: 'err' },
+  CANCELLATION_PENDING: { title: 'Cancellation in progress', tone: 'warn' },
   CANCELLED: { title: 'Order cancelled', tone: 'neutral' },
 };
 
@@ -38,6 +41,9 @@ const STATUS = {
 // cancelled order) stay visible when they exist.
 const EXPECTED_NOTIFICATION = {
   CONFIRMED: { type: 'ORDER_CONFIRMED', waiting: 'Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.' },
+  // While a cancellation is pending, the confirmation is still the latest notification; the cancellation
+  // notification is only sent once the cancellation completes.
+  CANCELLATION_PENDING: { type: 'ORDER_CONFIRMED', waiting: 'Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.' },
   CANCELLED: { type: 'ORDER_CANCELLED', waiting: 'Waiting for your cancellation notification. It is delivered asynchronously by the Notifications service.' },
 };
 
@@ -70,6 +76,7 @@ function renderOrder(order) {
   const justPlaced = sessionStorage.getItem('msa-demo.just-placed') === order.orderId;
   if (justPlaced) sessionStorage.removeItem('msa-demo.just-placed');
   $('order-placed-banner').hidden = !(justPlaced && order.status === 'CONFIRMED');
+  $('order-cancellation-pending').hidden = order.status !== 'CANCELLATION_PENDING';
   renderCancelAction(order);
   showOnly(content, loading, notFound, error, content);
 }
@@ -101,11 +108,15 @@ async function cancelOrder() {
   setCancelBusy(true);
   const res = await api.cancelOrder(orderId);
   if (res.ok && res.body && res.body.status === 'CANCELLED') {
+    showCancelled(res.body);
+    return;
+  }
+  if (res.ok && res.body && res.body.status === 'CANCELLATION_PENDING') {
+    // 202: accepted durably; Orders completes it once Inventory confirms the release.
     renderOrder(res.body);
-    const banner = $('order-cancelled-banner');
-    banner.hidden = false;
-    banner.focus();
+    $('order-cancellation-pending').focus();
     pollNotifications(res.body.status);
+    watchPendingCancellation();
     return;
   }
   setCancelBusy(false);
@@ -117,8 +128,40 @@ async function cancelOrder() {
     showCancelError((res.body && res.body.detail) || 'This order cannot be cancelled.');
     return;
   }
-  showCancelError('The order could not be cancelled right now. It is still confirmed and nothing was changed. Please try again.');
+  showCancelError('The cancellation could not be submitted right now. Please try again; repeating it never cancels twice.');
 }
+
+function showCancelled(order) {
+  renderOrder(order);
+  const banner = $('order-cancelled-banner');
+  banner.hidden = false;
+  banner.focus();
+  pollNotifications(order.status);
+}
+
+// A pending cancellation completes in the background: re-read the order until it is CANCELLED.
+let watching = 0;
+async function watchPendingCancellation() {
+  const mine = ++watching;
+  $('cancellation-check').hidden = true;
+  for (let attempt = 0; attempt < MAX_STATUS_POLLS; attempt++) {
+    await new Promise((r) => setTimeout(r, STATUS_POLL_INTERVAL_MS));
+    if (mine !== watching) return;
+    const res = await api.getOrder(orderId);
+    if (mine !== watching) return;
+    // Non-OK answers (e.g. 502 while Orders restarts) keep waiting.
+    if (res.ok && res.body && res.body.status !== 'CANCELLATION_PENDING') {
+      if (res.body.status === 'CANCELLED') {
+        showCancelled(res.body);
+      } else {
+        renderOrder(res.body);
+      }
+      return;
+    }
+  }
+  $('cancellation-check').hidden = false;
+}
+$('cancellation-check-again').addEventListener('click', watchPendingCancellation);
 
 $('cancel-order').addEventListener('click', () => {
   cancelStart.hidden = true;
@@ -194,6 +237,9 @@ async function load() {
     return;
   }
   renderOrder(res.body);
+  if (res.body.status === 'CANCELLATION_PENDING') {
+    watchPendingCancellation();
+  }
   if (EXPECTED_NOTIFICATION[res.body.status]) {
     pollNotifications(res.body.status);
   } else {

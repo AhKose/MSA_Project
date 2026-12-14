@@ -1,13 +1,16 @@
 openapi: 3.1.0
 info:
   title: Orders API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Owned by the Orders service. Creates orders (v0 API and storefront checkout), cancels confirmed orders
     and exposes their status.
     Version 1.2.0 adds full cancellation, `POST /api/orders/{orderId}/cancel`, and the order status CANCELLED.
     A cancellation releases the order's whole reservation in Inventory and then publishes `order.cancelled.v1`
     asynchronously (see contracts/events). Request and response shapes of the existing operations are unchanged.
+    Version 1.3.0 makes cancellation recover from temporary Inventory failures: when Inventory's release cannot be
+    confirmed in the request, the cancellation is accepted durably (`202`, status CANCELLATION_PENDING) and Orders
+    completes it automatically. The `503` answer of 1.2.0 for this case no longer occurs.
     Version 1.1.0 adds `POST /api/checkout` and the structured `fieldErrors` member of 400 problems.
     Both are additive: `POST /api/orders`, `GET /api/orders/{orderId}` and order.created.v1 are unchanged.
     Creating an order synchronously reserves all items in Inventory (all-or-nothing).
@@ -137,14 +140,23 @@ paths:
       operationId: cancelOrder
       summary: Fully cancel a confirmed order and release its stock
       description: |
-        Takes no request body. For a CONFIRMED order, Orders asks Inventory to release the order's whole reservation
-        (every reserved quantity goes back to the available stock of its own SKU). After Inventory has released it,
-        the order becomes CANCELLED and one `order.cancelled.v1` event is published asynchronously; Notifications then
-        stores one ORDER_CANCELLED notification. The response is returned after the release.
+        Takes no request body. For a CONFIRMED order, Orders first accepts the cancellation durably (status
+        CANCELLATION_PENDING, stored in the Orders database), then asks Inventory to release the order's whole reservation
+        (every reserved quantity goes back to the available stock of its own SKU; Inventory's release is idempotent).
 
-        Idempotent: repeating the request for a CANCELLED order returns 200 with the cancelled order and changes
-        nothing (no further stock change, no second event, no second notification). Concurrent requests for the same
-        order also produce a single cancellation.
+        - If Inventory confirms the release during the request, the order becomes CANCELLED, one `order.cancelled.v1` is
+          published asynchronously, and the answer is `200`.
+        - If the release cannot be confirmed (Inventory unavailable, timeout, or its successful answer is lost), the answer
+          is `202` with status CANCELLATION_PENDING. Orders retries the release in the background with backoff, also after
+          an Orders restart, and completes the cancellation as soon as Inventory confirms it; no further request is needed.
+          `GET /api/orders/{orderId}` shows the progress. Stock is released once, however many attempts are made.
+
+        `order.cancelled.v1` is published only after Orders has Inventory's confirmation, exactly once per order;
+        Notifications then stores one ORDER_CANCELLED notification.
+
+        Repeating the request: while pending, `202` with the pending order (nothing else happens; recovery continues);
+        once cancelled, `200` with the cancelled order (no stock change, no second event or notification).
+        Concurrent requests also produce a single cancellation.
       parameters:
         - name: orderId
           in: path
@@ -152,7 +164,18 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
-          description: The cancelled order (status CANCELLED; `updatedAt` is the cancellation time). Same shape as GET.
+          description: The cancelled order (status CANCELLED; `updatedAt` is the time the cancellation completed). Same shape as GET.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '202':
+          description: |
+            Since 1.3.0. Cancellation accepted durably but the stock release is not confirmed yet (status CANCELLATION_PENDING).
+            It completes automatically; poll `GET /api/orders/{orderId}` (see `Location`). Same body shape as GET.
+          headers:
+            Location:
+              schema: { type: string }
+              description: /api/orders/{orderId}
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
@@ -181,13 +204,6 @@ paths:
                 instance: /api/orders/3c3c9a1e-6a53-4c1e-9b9f-4b7d0c6f2f11/cancel
                 orderId: 3c3c9a1e-6a53-4c1e-9b9f-4b7d0c6f2f11
                 orderStatus: REJECTED
-        '503':
-          description: |
-            Inventory could not be reached or did not confirm the release (`type: urn:msa-v0:problem:inventory-unavailable`).
-            The order is not cancelled and stays CONFIRMED; retrying is safe (the release is idempotent in Inventory).
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
   /api/orders/{orderId}:
     get:
       operationId: getOrder
@@ -263,14 +279,16 @@ components:
         orderId: { type: string, format: uuid }
         status:
           type: string
-          enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLED]
+          enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLATION_PENDING, CANCELLED]
           description: |
             PENDING   - stored, reservation in progress
             CONFIRMED - all items reserved, order.created.v1 published (asynchronously)
             REJECTED  - Inventory refused the reservation, nothing reserved
             FAILED    - Inventory unreachable, outcome unknown
-            CANCELLED - (since 1.2.0) was CONFIRMED; Inventory released all items, order.cancelled.v1 published
-                        (asynchronously). Final.
+            CANCELLATION_PENDING - (since 1.3.0) was CONFIRMED; full cancellation accepted, Inventory has not confirmed
+                        the release yet. Completes to CANCELLED automatically. No order.cancelled.v1 yet.
+            CANCELLED - (since 1.2.0) was CONFIRMED; Inventory confirmed the release of all items, order.cancelled.v1
+                        published (asynchronously). Final.
         rejectionReason:
           type: [string, 'null']
           enum: [INSUFFICIENT_STOCK, UNKNOWN_PRODUCT, INVENTORY_UNAVAILABLE, null]
