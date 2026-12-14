@@ -313,6 +313,64 @@ class BrowserSmokeTest {
         }
     }
 
+    @Test
+    @DisplayName("order detail page: cancel the whole order; status CANCELLED, stock restored, both notifications shown")
+    void cancelOrderFromDetailPage() {
+        Api.Response created = Api.checkout(Map.of("KB-001", 2, "MS-002", 1), Api.Contact.unique());
+        assertThat(created.status()).as("checkout, body=%s", created.raw()).isEqualTo(201);
+        String orderId = created.body().get("orderId").asText();
+        Map<String, Api.Stock> before = Api.stock();
+
+        page.navigate(Env.BASE_URL + "/orders/" + orderId);
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(page.getByTestId("notification-type"))
+                .hasText("ORDER_CONFIRMED", new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("cancel-notification")).isHidden();
+
+        // Two steps: "Cancel order" asks for confirmation; "Keep order" changes nothing.
+        page.getByTestId("cancel-order").click();
+        assertThat(page.getByTestId("cancel-confirm")).isVisible();
+        page.getByTestId("cancel-order-dismiss").click();
+        assertThat(page.getByTestId("cancel-confirm")).isHidden();
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(Api.stock()).as("stock after 'Keep order'").isEqualTo(before);
+
+        page.getByTestId("cancel-order").click();
+        Response cancel = page.waitForResponse(r -> r.url().endsWith("/api/orders/" + orderId + "/cancel"),
+                () -> page.getByTestId("cancel-order-confirm").click());
+        assertThat(cancel.status()).as("cancel response").isEqualTo(200);
+        assertThat(cancel.request().method()).isEqualTo("POST");
+
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("order-title")).hasText("Order cancelled");
+        assertThat(page.getByTestId("cancel-section")).isHidden();
+        assertThat(page.getByTestId("order-item-qty-KB-001")).hasText("× 2");
+        assertThat(page.getByTestId("cancel-notification-order-id"))
+                .hasText(orderId, new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("cancel-notification-type")).hasText("ORDER_CANCELLED");
+        assertThat(page.getByTestId("cancel-notification-message")).containsText(orderId);
+        assertThat(page.getByTestId("cancel-notification-pending")).isHidden();
+        // The confirmation notification is still shown.
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
+        assertThat(page.getByTestId("notification-order-id")).hasText(orderId);
+
+        Map<String, Api.Stock> after = Api.stock();
+        assertThat(after.get("KB-001")).as("KB-001 after cancel")
+                .isEqualTo(new Api.Stock(before.get("KB-001").available() + 2, before.get("KB-001").reserved() - 2));
+        assertThat(after.get("MS-002")).as("MS-002 after cancel")
+                .isEqualTo(new Api.Stock(before.get("MS-002").available() + 1, before.get("MS-002").reserved() - 1));
+        before.keySet().stream().filter(s -> !s.equals("KB-001") && !s.equals("MS-002"))
+                .forEach(s -> assertThat(after.get(s)).as("untouched %s", s).isEqualTo(before.get(s)));
+
+        // Reopening the URL shows the cancelled order, no cancel action, and both notifications.
+        page.reload();
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("cancel-section")).isHidden();
+        assertThat(page.getByTestId("cancel-notification-type")).hasText("ORDER_CANCELLED");
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
+        assertThat(Api.notificationsFor(UUID.fromString(orderId), "ORDER_CANCELLED")).hasSize(1);
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------------
 
     void addFromProductPage(String sku, int quantity) {

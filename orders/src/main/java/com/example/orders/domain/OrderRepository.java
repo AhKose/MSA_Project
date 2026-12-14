@@ -48,6 +48,17 @@ public class OrderRepository {
                 .update();
     }
 
+    /**
+     * Compare-and-set status change. Only one of several concurrent callers can move an order out of {@code from}.
+     *
+     * @return true if this call changed the status, false if the order was no longer in status {@code from}
+     */
+    public boolean transition(UUID id, OrderStatus from, OrderStatus to, Instant now) {
+        return jdbc.sql("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+                .params(to.name(), Timestamp.from(now), id, from.name())
+                .update() == 1;
+    }
+
     public Optional<Order> findById(UUID id) {
         List<Order.OrderLine> lines = jdbc
                 .sql("SELECT sku, quantity FROM order_items WHERE order_id = ? ORDER BY sku")

@@ -171,6 +171,17 @@ legend { font-weight: 700; font-size: 1.05rem; margin-bottom: 10px; padding: 0; 
 .notification-card p { margin: 0 0 8px; font-weight: 600; }
 .notification-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; color: var(--text); font-size: .9rem; }
 .notification-card dd { margin: 0; word-break: break-all; }
+.notification-card + .notification-card, .notification-card + .notification-pending,
+.notification-pending + .notification-card { margin-top: 12px; }
+.notification-card.cancelled { background: var(--brand-soft); color: var(--brand-dark); }
+.order-cancel { padding: 16px 24px 20px; border-top: 1px solid var(--border); }
+.order-cancel .alert { margin: 0; }
+.order-cancel .cancel-start { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.order-cancel .cancel-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.order-cancel .cancel-actions .btn { margin-top: 0; }
+.order-cancel .alert + .alert { margin-top: 12px; }
+.btn-danger { background: var(--err); color: #fff; }
+.btn-danger:hover { background: #821818; color: #fff; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: #fff;
   padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 20; max-width: calc(100% - 32px); }

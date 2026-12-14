@@ -47,6 +47,15 @@ final class Api {
         }
     }
 
+    /** POST without a request body (e.g. the cancel action). */
+    static Response postEmpty(String path) {
+        return send(HttpRequest.newBuilder(URI.create(Env.BASE_URL + path)).POST(HttpRequest.BodyPublishers.noBody()));
+    }
+
+    static Response cancel(UUID orderId) {
+        return postEmpty("/api/orders/" + orderId + "/cancel");
+    }
+
     private static Response send(HttpRequest.Builder builder) {
         HttpRequest request = builder.header("Accept", "application/json, application/problem+json")
                 .timeout(Duration.ofSeconds(15)).build();
@@ -121,5 +130,33 @@ final class Api {
                     JsonNode list = notificationsFor(orderId);
                     return list.isEmpty() ? null : list.get(0);
                 });
+    }
+
+    /** Notifications of the order with the given type (e.g. ORDER_CANCELLED). */
+    static List<JsonNode> notificationsFor(UUID orderId, String type) {
+        List<JsonNode> result = new java.util.ArrayList<>();
+        notificationsFor(orderId).forEach(n -> {
+            if (type.equals(n.path("type").asText())) {
+                result.add(n);
+            }
+        });
+        return result;
+    }
+
+    /** Bounded polling until the order's ORDER_CANCELLED notification exists; returns it. */
+    static JsonNode awaitCancellationNotification(UUID orderId) {
+        return Await.until("ORDER_CANCELLED notification for order " + orderId, () -> {
+            List<JsonNode> list = notificationsFor(orderId, "ORDER_CANCELLED");
+            return list.isEmpty() ? null : list.get(0);
+        });
+    }
+
+    /** Checkout with unique contact details; asserts 201 and returns the new, CONFIRMED order's ID. */
+    static UUID confirmedOrder(Map<String, Integer> skuToQuantity) {
+        Response r = checkout(skuToQuantity, Contact.unique());
+        if (r.status() != 201) {
+            throw new AssertionError("checkout expected 201 but was " + r);
+        }
+        return UUID.fromString(r.body().get("orderId").asText());
     }
 }

@@ -32,6 +32,8 @@ export const api = {
   // Orders
   checkout: (payload) => request('POST', '/api/checkout', payload),
   getOrder: (orderId) => request('GET', `/api/orders/${enc(orderId)}`),
+  // Full cancellation; no request body. Repeating it for a cancelled order is safe (200, same order).
+  cancelOrder: (orderId) => request('POST', `/api/orders/${enc(orderId)}/cancel`),
   // Notifications
   notificationsForOrder: (orderId) => request('GET', `/api/notifications?orderId=${enc(orderId)}`),
 };

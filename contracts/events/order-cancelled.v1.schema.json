@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:msa-v0:events:order.cancelled:v1",
+  "title": "order.cancelled v1",
+  "description": "Published by Orders to exchange 'orders.events' (topic) with routing key 'order.cancelled.v1' once per order, after Inventory released the whole reservation of a CONFIRMED order and the order became CANCELLED. Never published for orders that were not confirmed, and not again when the cancellation request is repeated. AMQP properties: content_type=application/json, message_id=eventId, type='order.cancelled.v1', headers event-type='order.cancelled' and event-version=1. Delivery is at-least-once; consumers must de-duplicate by eventId. Closed schema: no additional properties at any level.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "data"],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Unique per logical event; de-duplication key. Equal to the AMQP message_id."
+    },
+    "eventType": { "const": "order.cancelled" },
+    "eventVersion": { "const": 1, "description": "Major version of this schema. Also encoded in the routing key suffix (.v1)." },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Cancellation time: ISO 8601 / RFC 3339 timestamp with a timezone (Orders emits UTC, 'Z')."
+    },
+    "producer": { "const": "orders" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId", "status", "items"],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "status": { "const": "CANCELLED" },
+        "items": {
+          "type": "array",
+          "description": "Exactly the quantities Inventory released, one line per SKU (each SKU at most once), in any order.",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sku", "quantity"],
+            "properties": {
+              "sku": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$" },
+              "quantity": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

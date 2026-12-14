@@ -70,6 +70,15 @@ public class InventoryController {
                 .body(result.reservation());
     }
 
+    /**
+     * Releases the whole reservation of an order (internal; called by Orders when an order is cancelled).
+     * 200 with the RELEASED reservation, both for the first release and for repeated calls; 404 if none exists.
+     */
+    @PostMapping("/api/reservations/{orderId}/release")
+    public Reservation release(@PathVariable UUID orderId) {
+        return reservations.release(orderId).reservation();
+    }
+
     @GetMapping("/api/reservations/{orderId}")
     public Reservation getReservation(@PathVariable UUID orderId) {
         return reservations.find(orderId)

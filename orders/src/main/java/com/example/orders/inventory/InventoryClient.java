@@ -63,7 +63,43 @@ public class InventoryClient {
         }
     }
 
+    /**
+     * Asks Inventory to release the whole reservation of an order (full cancellation). Idempotent on Inventory's
+     * side: repeating the call after a success returns the same released lines without changing stock again.
+     *
+     * @return the lines Inventory released, one per SKU, with the exact quantities returned to stock
+     * @throws InventoryUnavailableException if Inventory cannot be reached, has no reservation for the order,
+     *                                       or answers with anything other than 200
+     */
+    public List<Order.OrderLine> release(UUID orderId) {
+        try {
+            return http.post()
+                    .uri("/api/reservations/{orderId}/release", orderId)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
+                    .exchange((request, response) -> {
+                        int status = response.getStatusCode().value();
+                        if (status != HttpStatus.OK.value()) {
+                            throw new InventoryUnavailableException(
+                                    "Inventory answered " + status + " to the release of order " + orderId, null);
+                        }
+                        ReleasedReservation body = response.bodyTo(ReleasedReservation.class);
+                        if (body == null || !"RELEASED".equals(body.status()) || body.items() == null
+                                || body.items().isEmpty()) {
+                            throw new InventoryUnavailableException(
+                                    "Inventory returned an unexpected release response for order " + orderId, null);
+                        }
+                        return body.items().stream().map(i -> new Order.OrderLine(i.sku(), i.quantity())).toList();
+                    });
+        } catch (RestClientException e) {
+            throw new InventoryUnavailableException("Inventory could not be reached: " + e.getMessage(), e);
+        }
+    }
+
     record ReservationRequest(UUID orderId, List<ReservationItem> items) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ReleasedReservation(UUID orderId, String status, List<ReservationItem> items) {
     }
 
     record ReservationItem(String sku, int quantity) {

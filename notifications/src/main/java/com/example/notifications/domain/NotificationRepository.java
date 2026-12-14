@@ -22,10 +22,14 @@ public class NotificationRepository {
         this.jdbc = jdbc;
     }
 
-    /** @return true if inserted, false if a notification for this event ID already exists (duplicate delivery). */
+    /**
+     * @return true if inserted; false if a notification for this event ID already exists (duplicate delivery),
+     *         or, for ORDER_CANCELLED, if the order already has its cancellation notification
+     */
     public boolean insertIfAbsent(Notification n) {
+        // No conflict target: covers the unique event_id and the one-cancellation-per-order partial index.
         int rows = jdbc.sql("INSERT INTO notifications (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-                        + "ON CONFLICT (event_id) DO NOTHING")
+                        + "ON CONFLICT DO NOTHING")
                 .params(n.id(), n.orderId(), n.eventId(), n.type(), n.channel(), n.message(),
                         Timestamp.from(n.eventOccurredAt()), Timestamp.from(n.createdAt()))
                 .update();

@@ -25,6 +25,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI INVALID_ORDER = URI.create("urn:msa-v0:problem:invalid-order");
     static final URI INVENTORY_UNAVAILABLE = URI.create("urn:msa-v0:problem:inventory-unavailable");
     static final URI NOT_FOUND = URI.create("urn:msa-v0:problem:not-found");
+    static final URI ORDER_NOT_CANCELLABLE = URI.create("urn:msa-v0:problem:order-not-cancellable");
 
     public static class NotFoundException extends RuntimeException {
         public NotFoundException(String message) {
@@ -73,6 +74,33 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         p.setProperty("orderId", e.orderId());
         p.setProperty("orderStatus", "FAILED");
         return p;
+    }
+
+    @ExceptionHandler(OrderService.OrderNotCancellableException.class)
+    ProblemDetail orderNotCancellable(OrderService.OrderNotCancellableException e) {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Only confirmed orders can be cancelled. This order was never confirmed, so nothing was reserved.");
+        p.setType(ORDER_NOT_CANCELLABLE);
+        p.setTitle("Order cannot be cancelled");
+        p.setProperty("orderId", e.orderId());
+        p.setProperty("orderStatus", e.status().name());
+        return p;
+    }
+
+    @ExceptionHandler(OrderService.CancellationFailedException.class)
+    ProblemDetail cancellationFailed(OrderService.CancellationFailedException e) {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Inventory could not release the reservation. The order is still CONFIRMED; try again.");
+        p.setType(INVENTORY_UNAVAILABLE);
+        p.setTitle("Inventory unavailable");
+        p.setProperty("orderId", e.orderId());
+        p.setProperty("orderStatus", "CONFIRMED");
+        return p;
+    }
+
+    @ExceptionHandler(OrderService.OrderNotFoundException.class)
+    ProblemDetail orderNotFound(OrderService.OrderNotFoundException e) {
+        return notFound(new NotFoundException(e.getMessage()));
     }
 
     @ExceptionHandler(NotFoundException.class)

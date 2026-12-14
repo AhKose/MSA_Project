@@ -40,7 +40,7 @@ public class ReservationService {
     public Result reserve(UUID orderId, List<Reservation.Line> lines) {
         Optional<Reservation> existing = find(orderId);
         if (existing.isPresent()) {
-            if (!sameLines(existing.get().items(), lines)) {
+            if (!Reservation.RESERVED.equals(existing.get().status()) || !sameLines(existing.get().items(), lines)) {
                 throw new ReservationConflictException(orderId);
             }
             return new Result(existing.get(), false);
@@ -86,6 +86,47 @@ public class ReservationService {
                     .params(orderId, line.sku(), line.quantity())
                     .update();
         }
+        return new Result(find(orderId).orElseThrow(), true);
+    }
+
+    /**
+     * Releases the whole reservation of an order (full cancellation): every reserved quantity is added back to the
+     * available stock of its own SKU, in one transaction, and the reservation becomes RELEASED.
+     * <p>
+     * The reservation row is locked first, so concurrent releases of the same order run one after the other and
+     * only the first one changes stock. Repeating the call returns the already released reservation unchanged
+     * ({@code created = false}), which makes the operation safe to retry.
+     *
+     * @return the released reservation; its lines are exactly the quantities that were (or had been) released
+     * @throws ReservationNotFoundException if no reservation exists for the order
+     */
+    @Transactional
+    public Result release(UUID orderId) {
+        String status = jdbc.sql("SELECT status FROM reservations WHERE order_id = ? FOR UPDATE")
+                .param(orderId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new ReservationNotFoundException(orderId));
+        if (Reservation.RELEASED.equals(status)) {
+            return new Result(find(orderId).orElseThrow(), false);
+        }
+
+        List<Reservation.Line> lines = find(orderId).orElseThrow().items();
+        List<String> skus = lines.stream().map(Reservation.Line::sku).sorted().toList();
+        // Same lock order as reserve() (SKU order), so a release and a reservation cannot deadlock.
+        jdbc.sql("SELECT sku FROM products WHERE sku IN (:skus) ORDER BY sku FOR UPDATE")
+                .param("skus", skus)
+                .query(String.class)
+                .list();
+        for (Reservation.Line line : lines) {
+            jdbc.sql("UPDATE products SET available = available + ?, updated_at = now() WHERE sku = ?")
+                    .params(line.quantity(), line.sku())
+                    .update();
+        }
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        jdbc.sql("UPDATE reservations SET status = 'RELEASED', released_at = ? WHERE order_id = ?")
+                .params(Timestamp.from(now), orderId)
+                .update();
         return new Result(find(orderId).orElseThrow(), true);
     }
 
@@ -140,7 +181,13 @@ public class ReservationService {
 
     public static class ReservationConflictException extends RuntimeException {
         public ReservationConflictException(UUID orderId) {
-            super("A different reservation already exists for order " + orderId);
+            super("A different or already released reservation exists for order " + orderId);
+        }
+    }
+
+    public static class ReservationNotFoundException extends RuntimeException {
+        public ReservationNotFoundException(UUID orderId) {
+            super("No reservation exists for order " + orderId);
         }
     }
 }

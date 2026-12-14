@@ -1,11 +1,13 @@
 openapi: 3.1.0
 info:
   title: Orders API
-  version: 1.1.0
+  version: 1.2.0
   description: |
-    Owned by the Orders service. Creates orders (v0 API and storefront checkout) and exposes their status.
+    Owned by the Orders service. Creates orders (v0 API and storefront checkout), exposes their status,
+    and cancels confirmed orders in full.
     Version 1.1.0 adds `POST /api/checkout` and the structured `fieldErrors` member of 400 problems.
-    Both are additive: `POST /api/orders`, `GET /api/orders/{orderId}` and order.created.v1 are unchanged.
+    Version 1.2.0 adds `POST /api/orders/{orderId}/cancel`, the order status `CANCELLED` and the event
+    order.cancelled.v1. All are additive: `POST /api/orders`, `POST /api/checkout` and order.created.v1 are unchanged.
     Creating an order synchronously reserves all items in Inventory (all-or-nothing).
     On success the order is CONFIRMED and the event `order.created.v1` is published
     asynchronously (see contracts/events). Rejected orders are stored with status REJECTED
@@ -153,6 +155,73 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+  /api/orders/{orderId}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Cancel a confirmed order in full
+      description: |
+        Takes no request body. Orders asks Inventory to release the order's whole reservation (internal
+        `POST /api/reservations/{orderId}/release`); every ordered quantity goes back to the available stock of
+        its own SKU and the reserved quantities drop by the same amounts. Only after Inventory has released the
+        reservation does the order become CANCELLED, and order.cancelled.v1 is published once (outbox,
+        asynchronously, see contracts/events). Notifications then stores one ORDER_CANCELLED notification.
+
+        Idempotent: repeating the request for a cancelled order returns 200 and the same order. It does not
+        release stock again, publish a second event or create a second notification. Concurrent requests for
+        the same order also produce exactly one release and one event.
+        The cancellation time is the order's `updatedAt` and the event's `occurredAt`.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The order, now (or already) CANCELLED. Same representation as `GET /api/orders/{orderId}`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+              example:
+                orderId: a15315a7-fa2b-4072-83c9-5935d82a2677
+                status: CANCELLED
+                rejectionReason: null
+                createdAt: '2026-12-01T09:58:12.481233Z'
+                updatedAt: '2026-12-01T10:00:00Z'
+                items:
+                  - { sku: KB-001, quantity: 2 }
+                  - { sku: MS-002, quantity: 1 }
+        '400':
+          description: orderId is not a UUID.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: 'No such order (`type: urn:msa-v0:problem:not-found`).'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: |
+            The order was never confirmed (PENDING, REJECTED or FAILED), so nothing is reserved and nothing can be
+            cancelled (`type: urn:msa-v0:problem:order-not-cancellable`). The order is unchanged.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/OrderNotCancellableProblem' }
+              example:
+                type: urn:msa-v0:problem:order-not-cancellable
+                title: Order cannot be cancelled
+                status: 409
+                detail: Only confirmed orders can be cancelled. This order was never confirmed, so nothing was reserved.
+                instance: /api/orders/3c3c9a1e-6a53-4c1e-9b9f-4b7d0c6f2f11/cancel
+                orderId: 3c3c9a1e-6a53-4c1e-9b9f-4b7d0c6f2f11
+                orderStatus: REJECTED
+        '503':
+          description: |
+            Inventory could not be reached or did not release the reservation (`type: urn:msa-v0:problem:inventory-unavailable`).
+            The order is still CONFIRMED and no event was published. Repeating the request is safe.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 components:
   schemas:
     CreateOrderRequest:
@@ -203,12 +272,13 @@ components:
         orderId: { type: string, format: uuid }
         status:
           type: string
-          enum: [PENDING, CONFIRMED, REJECTED, FAILED]
+          enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLED]
           description: |
             PENDING   - stored, reservation in progress
             CONFIRMED - all items reserved, order.created.v1 published (asynchronously)
             REJECTED  - Inventory refused the reservation, nothing reserved
             FAILED    - Inventory unreachable, outcome unknown
+            CANCELLED - was CONFIRMED; Inventory released all items, order.cancelled.v1 published (since 1.2.0)
         rejectionReason:
           type: [string, 'null']
           enum: [INSUFFICIENT_STOCK, UNKNOWN_PRODUCT, INVENTORY_UNAVAILABLE, null]
@@ -256,6 +326,14 @@ components:
                   sku: { type: string }
                   requested: { type: integer }
                   available: { type: integer }
+    OrderNotCancellableProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [orderId, orderStatus]
+          properties:
+            orderId: { type: string, format: uuid }
+            orderStatus: { type: string, enum: [PENDING, REJECTED, FAILED] }
     UnknownProductProblem:
       allOf:
         - $ref: '#/components/schemas/Problem'

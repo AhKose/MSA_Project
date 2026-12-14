@@ -3,6 +3,7 @@
 | Event | Version | Producer | Exchange (type) | Routing key | Schema | Example |
 |---|---|---|---|---|---|---|
 | `order.created` | 1 | Orders | `orders.events` (topic, durable) | `order.created.v1` | [order-created.v1.schema.json](order-created.v1.schema.json) | [order-created.v1.example.json](order-created.v1.example.json) |
+| `order.cancelled` | 1 | Orders | `orders.events` (topic, durable) | `order.cancelled.v1` | [order-cancelled.v1.schema.json](order-cancelled.v1.schema.json) | [order-cancelled.v1.example.json](order-cancelled.v1.example.json) |
 
 ## Routing
 
@@ -12,7 +13,13 @@ Orders --(outbox relay, publisher confirms)--> exchange orders.events (topic, vh
         └── binding "order.created.v1" ──> queue notifications.order-created.v1 (quorum) ──> Notifications
                                               └─ rejected / unreadable messages
                                                  ──> exchange notifications.dlx ──> queue notifications.order-created.v1.dlq
+    routing key order.cancelled.v1
+        └── binding "order.cancelled.v1" ──> queue notifications.order-cancelled.v1 (quorum) ──> Notifications
+                                                └─ rejected / unreadable messages
+                                                   ──> exchange notifications.dlx ──> queue notifications.order-cancelled.v1.dlq
 ```
+
+Each event type and major version has its own queue, so a consumer problem with one event cannot block the other.
 
 The exchange, queues, bindings, users and permissions are declared in
 [`infra/rabbitmq/definitions.json`](../../infra/rabbitmq/definitions.json), which RabbitMQ imports at boot.
@@ -29,6 +36,54 @@ The version appears in three places, and all three must agree:
    `message_id = <eventId>`, `content_type = application/json`. This lets a consumer route or reject a message without parsing the body.
 3. **Payload**: `"eventType": "order.created"`, `"eventVersion": 1`. The payload is self-describing when it is
    stored or forwarded without its AMQP envelope.
+
+The same rules apply to `order.cancelled` v1: routing key `order.cancelled.v1`, AMQP `type = order.cancelled.v1`,
+headers `event-type = order.cancelled` and `event-version = 1`, `message_id = <eventId>`, `content_type = application/json`,
+and payload `"eventType": "order.cancelled"`, `"eventVersion": 1`.
+
+## order.cancelled v1 (full cancellation)
+
+Published by Orders when a `CONFIRMED` order is cancelled in full (`POST /api/orders/{orderId}/cancel`, see
+[`orders-api.yaml`](../openapi/orders-api.yaml)). The sequence is:
+
+1. Orders asks Inventory to release the order's whole reservation (`POST /api/reservations/{orderId}/release`,
+   internal, idempotent). Inventory returns every reserved quantity to the stock of its own SKU in one transaction.
+2. After Inventory has released the stock, Orders changes the order from `CONFIRMED` to `CANCELLED` (compare-and-set)
+   and writes the event to the outbox, both in one transaction. Only the request that wins the compare-and-set writes
+   an event. A repeated or concurrent cancellation of the same order therefore writes no second event.
+3. The outbox relay publishes it like `order.created.v1`: persistent, with publisher confirms, at-least-once.
+
+```json
+{
+  "eventId": "71ea4d8a-d055-4e28-834e-6a64b120fa26",
+  "eventType": "order.cancelled",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-01T10:00:00Z",
+  "producer": "orders",
+  "data": {
+    "orderId": "a15315a7-fa2b-4072-83c9-5935d82a2677",
+    "status": "CANCELLED",
+    "items": [
+      { "sku": "KB-001", "quantity": 2 },
+      { "sku": "MS-002", "quantity": 1 }
+    ]
+  }
+}
+```
+
+- **Closed envelope.** All fields shown are required, and [`order-cancelled.v1.schema.json`](order-cancelled.v1.schema.json)
+  uses `additionalProperties: false` on the envelope, on `data` and on each item. Unlike `order.created.v1` there is no `data.createdAt`.
+- `eventId` and `data.orderId` are lowercase UUIDs. `occurredAt` is the cancellation time, an ISO 8601 / RFC 3339
+  timestamp with a timezone. Orders emits UTC (`Z`), with up to microsecond precision. It equals the cancelled order's `updatedAt`.
+- `data.items` holds the quantities Inventory actually released, as returned by the release call: 1–20 lines,
+  one per SKU, in any order. `sku` is 1–64 characters of `A–Z a–z 0–9 . _ -`, and `quantity` is an integer from 1 to 1000.
+  "One line per SKU" is guaranteed by the producer, because Inventory stores at most one line per order and SKU.
+  JSON Schema cannot express uniqueness by property, so the schema only adds `uniqueItems`.
+- **Consumer (Notifications, `OrderCancelledListener`)** requires `eventType = "order.cancelled"`, `eventVersion = 1`,
+  `eventId`, `occurredAt` and `data.orderId`, ignores unknown fields, and stores one `ORDER_CANCELLED` notification.
+  Like the `order.created` reader, it does not validate against the closed schema. Two database constraints de-duplicate:
+  the unique `event_id` (a re-delivered event creates nothing) and a unique partial index allowing one `ORDER_CANCELLED`
+  notification per order. Invalid messages are dead-lettered to `notifications.order-cancelled.v1.dlq`.
 
 ## What the event deliberately does not contain
 
@@ -112,7 +167,7 @@ Consequences for changes to v1:
 ## Delivery guarantees
 
 - At-least-once. Orders writes the event to a transactional outbox in the same database transaction
-  that confirms the order. A relay publishes it with publisher confirms and marks it published afterwards.
+  that confirms (or cancels) the order. A relay publishes it with publisher confirms and marks it published afterwards.
 - Consumers must be idempotent. Notifications enforces a unique constraint on `eventId`.
 - Messages are persistent and queues are durable quorum queues, so they survive broker restarts with the volume.
 
@@ -121,3 +176,17 @@ Consequences for changes to v1:
 `system-tests` binds a separate temporary queue (`smoke.order-created.<random>`, exclusive, auto-delete)
 to `orders.events` with `order.created.v1`, creates an order, and validates the received payload and AMQP
 properties against this schema. It never reads from `notifications.order-created.v1`.
+
+For `order.cancelled.v1`:
+
+| Check | Proves |
+|---|---|
+| `OrderCancelledEventV1SchemaTest` (Orders unit test) | the serializer output and the checked-in example conform; the schema rejects an extra property at each level and out-of-range values |
+| `OrderServiceTest.cancel*` (Orders unit test) | release happens before the status change and the outbox write; repeated, concurrent-loser, unknown, never-confirmed and Inventory-failure cases write no event |
+| `OrderCancelledListenerTest` (Notifications unit test) | the checked-in example is accepted as one `ORDER_CANCELLED` notification; other versions/types and unreadable JSON are rejected without requeue |
+| `NotificationRepositoryIntegrationTest` (Notifications, real PostgreSQL) | the same `eventId` stored twice gives one row; a second `ORDER_CANCELLED` for an order is ignored; `ORDER_CONFIRMED` is kept |
+| `OrderCancelledEventContractTest` (black-box, queue `smoke.order-cancelled.<random>`) | the published payload conforms; AMQP properties; released quantities; `occurredAt` = order `updatedAt`; a repeated cancel publishes no second event; a **byte-for-byte re-publication** of the captured message (same `message_id`/`eventId`) creates no second notification |
+| `OrderCancellationSmokeTest` (black-box) | `200`/`404`/`409`/`400`, exact stock restoration, untouched other reservations, idempotent repeat, six concurrent requests releasing once |
+
+The re-publication uses the local development `admin` broker user (`-Drabbitmq.adminUser`, `-Drabbitmq.adminPassword`).
+The `smoke_observer` user may not write to `orders.events`.

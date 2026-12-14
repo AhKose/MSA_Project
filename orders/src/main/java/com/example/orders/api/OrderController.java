@@ -43,4 +43,14 @@ public class OrderController {
                 .map(OrderDtos.OrderResponse::from)
                 .orElseThrow(() -> new ApiExceptionHandler.NotFoundException("Order " + orderId + " not found"));
     }
+
+    /**
+     * Full cancellation of a confirmed order. No request body. 200 with the CANCELLED order once Inventory has
+     * released the reservation; repeating it for a cancelled order returns 200 and the same order without
+     * releasing stock or publishing again. 404 unknown order, 409 order never confirmed, 503 Inventory failed.
+     */
+    @PostMapping("/{orderId}/cancel")
+    public OrderDtos.OrderResponse cancel(@PathVariable UUID orderId) {
+        return OrderDtos.OrderResponse.from(service.cancel(orderId));
+    }
 }

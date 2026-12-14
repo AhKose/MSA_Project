@@ -8,5 +8,7 @@ public enum OrderStatus {
     /** Inventory refused the reservation (insufficient stock or unknown product). Nothing was reserved. */
     REJECTED,
     /** Inventory could not be reached; the outcome of the reservation is unknown. */
-    FAILED
+    FAILED,
+    /** Was CONFIRMED; Inventory released the whole reservation and order.cancelled.v1 is queued in the outbox. */
+    CANCELLED
 }

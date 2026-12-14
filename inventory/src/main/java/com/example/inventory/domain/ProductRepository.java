@@ -12,10 +12,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class ProductRepository {
 
+    /** "reserved" counts only reservations that are still held; released reservations are kept as history. */
     private static final String SELECT_PRODUCTS = """
             SELECT p.sku, p.name, p.description, p.image_url, p.image_alt, p.available,
-                   COALESCE(SUM(ri.quantity), 0) AS reserved
-            FROM products p LEFT JOIN reservation_items ri ON ri.sku = p.sku
+                   COALESCE(SUM(ri.quantity) FILTER (WHERE r.status = 'RESERVED'), 0) AS reserved
+            FROM products p
+              LEFT JOIN reservation_items ri ON ri.sku = p.sku
+              LEFT JOIN reservations r ON r.order_id = ri.order_id
             """;
 
     private final JdbcClient jdbc;

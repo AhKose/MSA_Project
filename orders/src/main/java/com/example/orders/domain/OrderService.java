@@ -16,11 +16,12 @@ import tools.jackson.databind.json.JsonMapper;
 import com.example.orders.inventory.InventoryClient;
 import com.example.orders.inventory.InventoryUnavailableException;
 import com.example.orders.inventory.ReservationOutcome;
+import com.example.orders.outbox.OrderCancelledEventV1;
 import com.example.orders.outbox.OrderCreatedEventV1;
 import com.example.orders.outbox.OutboxRepository;
 
 /**
- * Order creation workflow:
+ * Order creation workflow (full cancellation: see {@link #cancel(UUID)}):
  * <ol>
  *   <li>persist the order as PENDING (so every attempt is traceable),</li>
  *   <li>ask Inventory to reserve all lines atomically (synchronous HTTP, idempotent per order ID),</li>
@@ -102,6 +103,51 @@ public class OrderService {
         });
     }
 
+    /**
+     * Full cancellation ({@code POST /api/orders/{orderId}/cancel}):
+     * <ol>
+     *   <li>an already CANCELLED order is returned unchanged (no Inventory call, no second event);</li>
+     *   <li>only a CONFIRMED order can be cancelled; any other status was never confirmed;</li>
+     *   <li>Inventory releases the whole reservation (synchronous HTTP, idempotent per order ID);</li>
+     *   <li>then, in one transaction, CONFIRMED becomes CANCELLED (compare-and-set) and order.cancelled.v1 with
+     *       the released quantities is written to the outbox. A concurrent request that loses the compare-and-set
+     *       writes nothing, so there is exactly one logical cancellation event per order.</li>
+     * </ol>
+     * If Inventory fails, the order stays CONFIRMED and the request can simply be repeated.
+     */
+    public Order cancel(UUID orderId) {
+        Order order = orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        if (order.status() == OrderStatus.CANCELLED) {
+            return order;
+        }
+        if (order.status() != OrderStatus.CONFIRMED) {
+            throw new OrderNotCancellableException(orderId, order.status());
+        }
+
+        List<Order.OrderLine> released;
+        try {
+            released = inventory.release(orderId);
+        } catch (InventoryUnavailableException e) {
+            log.warn("Cancellation of order {} failed, order stays CONFIRMED: {}", orderId, e.getMessage());
+            throw new CancellationFailedException(orderId, e);
+        }
+
+        return tx.execute(status -> {
+            Instant cancelledAt = now();
+            if (orders.transition(orderId, OrderStatus.CONFIRMED, OrderStatus.CANCELLED, cancelledAt)) {
+                UUID eventId = UUID.randomUUID();
+                OrderCancelledEventV1 event = OrderCancelledEventV1.from(eventId, orderId, cancelledAt, released);
+                outbox.insert(new OutboxRepository.OutboxMessage(eventId, orderId, OrderCancelledEventV1.EVENT_TYPE,
+                        OrderCancelledEventV1.EVENT_VERSION, OrderCancelledEventV1.ROUTING_KEY,
+                        json.writeValueAsString(event), cancelledAt));
+                log.info("Order {} cancelled, released {}", orderId, released);
+            } else {
+                log.info("Order {} was cancelled by a concurrent request", orderId);
+            }
+            return orders.findById(orderId).orElseThrow();
+        });
+    }
+
     private static void rejectDuplicateSkus(List<Order.OrderLine> lines) {
         Set<String> seen = new HashSet<>();
         for (Order.OrderLine line : lines) {
@@ -170,6 +216,46 @@ public class OrderService {
     public static class InvalidOrderException extends RuntimeException {
         public InvalidOrderException(String message) {
             super(message);
+        }
+    }
+
+    public static class OrderNotFoundException extends RuntimeException {
+        public OrderNotFoundException(UUID orderId) {
+            super("Order " + orderId + " not found");
+        }
+    }
+
+    /** The order was never confirmed (PENDING, REJECTED or FAILED), so there is nothing to cancel. */
+    public static class OrderNotCancellableException extends RuntimeException {
+        private final UUID orderId;
+        private final OrderStatus status;
+
+        public OrderNotCancellableException(UUID orderId, OrderStatus status) {
+            super("Order " + orderId + " is " + status + "; only CONFIRMED orders can be cancelled");
+            this.orderId = orderId;
+            this.status = status;
+        }
+
+        public UUID orderId() {
+            return orderId;
+        }
+
+        public OrderStatus status() {
+            return status;
+        }
+    }
+
+    /** Inventory did not release the reservation; the order is unchanged (still CONFIRMED). */
+    public static class CancellationFailedException extends RuntimeException {
+        private final UUID orderId;
+
+        public CancellationFailedException(UUID orderId, Throwable cause) {
+            super("Inventory could not release the reservation of order " + orderId, cause);
+            this.orderId = orderId;
+        }
+
+        public UUID orderId() {
+            return orderId;
         }
     }
 }

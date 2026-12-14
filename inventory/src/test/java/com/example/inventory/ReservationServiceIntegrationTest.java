@@ -92,6 +92,61 @@ class ReservationServiceIntegrationTest {
     }
 
     @Test
+    void releaseRestoresEachQuantityToItsOwnSkuAndLeavesOtherReservationsAlone() {
+        products.upsert(List.of(new ProductRepository.StockLevel("C", "Product C", 5)));
+        UUID cancelled = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        reservations.reserve(cancelled, List.of(new Reservation.Line("A", 3), new Reservation.Line("B", 1)));
+        reservations.reserve(kept, List.of(new Reservation.Line("A", 2), new Reservation.Line("B", 1)));
+        assertThat(available()).containsEntry("A", 5).containsEntry("B", 0).containsEntry("C", 5);
+        assertThat(reserved()).containsEntry("A", 5).containsEntry("B", 2).containsEntry("C", 0);
+
+        var result = reservations.release(cancelled);
+
+        assertThat(result.created()).as("first release changes stock").isTrue();
+        assertThat(result.reservation().status()).isEqualTo("RELEASED");
+        assertThat(result.reservation().items())
+                .containsExactlyInAnyOrder(new Reservation.Line("A", 3), new Reservation.Line("B", 1));
+        assertThat(available()).containsEntry("A", 8).containsEntry("B", 1).containsEntry("C", 5);
+        assertThat(reserved()).containsEntry("A", 2).containsEntry("B", 1).containsEntry("C", 0);
+        assertThat(reservations.find(kept)).get().extracting(Reservation::status).isEqualTo("RESERVED");
+    }
+
+    @Test
+    void repeatedReleaseIsIdempotent() {
+        UUID orderId = UUID.randomUUID();
+        reservations.reserve(orderId, List.of(new Reservation.Line("A", 4)));
+
+        assertThat(reservations.release(orderId).created()).isTrue();
+        var again = reservations.release(orderId);
+
+        assertThat(again.created()).as("second release changes nothing").isFalse();
+        assertThat(again.reservation().status()).isEqualTo("RELEASED");
+        assertThat(again.reservation().items()).containsExactly(new Reservation.Line("A", 4));
+        assertThat(available()).containsEntry("A", 10);
+        assertThat(reserved()).containsEntry("A", 0);
+    }
+
+    @Test
+    void releasingAnUnknownReservationFailsAndChangesNothing() {
+        assertThatThrownBy(() -> reservations.release(UUID.randomUUID()))
+                .isInstanceOf(ReservationService.ReservationNotFoundException.class);
+        assertThat(available()).containsEntry("A", 10).containsEntry("B", 2);
+    }
+
+    @Test
+    void releasedReservationCannotBeReservedAgain() {
+        UUID orderId = UUID.randomUUID();
+        List<Reservation.Line> lines = List.of(new Reservation.Line("A", 1));
+        reservations.reserve(orderId, lines);
+        reservations.release(orderId);
+
+        assertThatThrownBy(() -> reservations.reserve(orderId, lines))
+                .isInstanceOf(ReservationService.ReservationConflictException.class);
+        assertThat(available()).containsEntry("A", 10);
+    }
+
+    @Test
     void catalogFieldsSurviveStockOnlyUpdates() {
         products.upsert(List.of(new ProductRepository.StockLevel("A", "Product A", 10, "A fine product",
                 "/images/products/a.svg", "Drawing of product A")));
@@ -107,5 +162,9 @@ class ReservationServiceIntegrationTest {
 
     private Map<String, Integer> available() {
         return products.findAll().stream().collect(Collectors.toMap(Product::sku, Product::available));
+    }
+
+    private Map<String, Integer> reserved() {
+        return products.findAll().stream().collect(Collectors.toMap(Product::sku, Product::reserved));
     }
 }
