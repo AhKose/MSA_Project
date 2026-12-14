@@ -1,0 +1,48 @@
+package com.example.orders.outbox;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.example.orders.domain.Order;
+
+/**
+ * Wire format of the v1 full-cancellation event. Must stay compatible with
+ * contracts/events/order-cancelled.v1.schema.json (checked by OrderCancelledEventV1SchemaTest
+ * and by the black-box contract test against the payload actually published to RabbitMQ).
+ */
+public record OrderCancelledEventV1(
+        String eventId,
+        String eventType,
+        int eventVersion,
+        String occurredAt,
+        String producer,
+        Data data) {
+
+    public static final String EVENT_TYPE = "order.cancelled";
+    public static final int EVENT_VERSION = 1;
+    /** Routing key = event type + "." + "v" + major version. */
+    public static final String ROUTING_KEY = "order.cancelled.v1";
+
+    public record Data(String orderId, String status, List<Item> items) {
+    }
+
+    public record Item(String sku, int quantity) {
+    }
+
+    /**
+     * @param cancelledAt the cancellation time
+     * @param released    the lines Inventory released (exactly the quantities returned to stock)
+     */
+    public static OrderCancelledEventV1 from(UUID eventId, UUID orderId, Instant cancelledAt,
+                                             List<Order.OrderLine> released) {
+        return new OrderCancelledEventV1(
+                eventId.toString(),
+                EVENT_TYPE,
+                EVENT_VERSION,
+                cancelledAt.toString(),
+                "orders",
+                new Data(orderId.toString(), "CANCELLED",
+                        released.stream().map(i -> new Item(i.sku(), i.quantity())).toList()));
+    }
+}

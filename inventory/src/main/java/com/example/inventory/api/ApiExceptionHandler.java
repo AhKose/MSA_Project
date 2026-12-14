@@ -55,6 +55,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return p;
     }
 
+    @ExceptionHandler(ReservationService.NoSuchReservationException.class)
+    ProblemDetail noSuchReservation(ReservationService.NoSuchReservationException e) {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+        p.setType(URI.create("urn:msa-v0:problem:not-found"));
+        p.setTitle("Not found");
+        return p;
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail badRequest(IllegalArgumentException e) {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());

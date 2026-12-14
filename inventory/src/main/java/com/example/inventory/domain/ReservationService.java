@@ -40,7 +40,8 @@ public class ReservationService {
     public Result reserve(UUID orderId, List<Reservation.Line> lines) {
         Optional<Reservation> existing = find(orderId);
         if (existing.isPresent()) {
-            if (!sameLines(existing.get().items(), lines)) {
+            if (!sameLines(existing.get().items(), lines) || !Reservation.RESERVED.equals(existing.get().status())) {
+                // A released reservation is final: re-reserving it would silently take stock again.
                 throw new ReservationConflictException(orderId);
             }
             return new Result(existing.get(), false);
@@ -89,16 +90,55 @@ public class ReservationService {
         return new Result(find(orderId).orElseThrow(), true);
     }
 
+    /**
+     * Releases the whole reservation of an order (full cancellation): every reserved quantity goes back to the
+     * available stock of its own SKU, and the reservation becomes {@code RELEASED}, so it no longer counts as reserved.
+     * <p>
+     * Idempotent per order ID: the reservation row is locked first, so concurrent or repeated calls release the
+     * stock exactly once; later calls return the already released reservation with {@code created = false}
+     * (i.e. this call changed nothing).
+     * Product rows are updated in SKU order, the same lock order as {@link #reserve}.
+     *
+     * @return the released reservation; its items are exactly the quantities that were returned to stock
+     * @throws NoSuchReservationException if the order has no reservation
+     */
+    @Transactional
+    public Result release(UUID orderId) {
+        String status = jdbc.sql("SELECT status FROM reservations WHERE order_id = ? FOR UPDATE")
+                .param(orderId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new NoSuchReservationException(orderId));
+        if (Reservation.RELEASED.equals(status)) {
+            return new Result(find(orderId).orElseThrow(), false);
+        }
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        for (Reservation.Line line : find(orderId).orElseThrow().items()) { // ordered by SKU
+            jdbc.sql("UPDATE products SET available = available + ?, updated_at = now() WHERE sku = ?")
+                    .params(line.quantity(), line.sku())
+                    .update();
+        }
+        jdbc.sql("UPDATE reservations SET status = 'RELEASED', released_at = ? WHERE order_id = ?")
+                .params(Timestamp.from(now), orderId)
+                .update();
+        return new Result(find(orderId).orElseThrow(), true);
+    }
+
     public Optional<Reservation> find(UUID orderId) {
         List<Reservation.Line> lines = jdbc
                 .sql("SELECT sku, quantity FROM reservation_items WHERE order_id = ? ORDER BY sku")
                 .param(orderId)
                 .query((rs, n) -> new Reservation.Line(rs.getString("sku"), rs.getInt("quantity")))
                 .list();
-        return jdbc.sql("SELECT order_id, status, created_at FROM reservations WHERE order_id = ?")
+        return jdbc.sql("SELECT order_id, status, created_at, released_at FROM reservations WHERE order_id = ?")
                 .param(orderId)
-                .query((rs, n) -> new Reservation(rs.getObject("order_id", UUID.class), rs.getString("status"),
-                        rs.getTimestamp("created_at").toInstant(), lines))
+                .query((rs, n) -> {
+                    Timestamp releasedAt = rs.getTimestamp("released_at");
+                    return new Reservation(rs.getObject("order_id", UUID.class), rs.getString("status"),
+                            rs.getTimestamp("created_at").toInstant(),
+                            releasedAt == null ? null : releasedAt.toInstant(), lines);
+                })
                 .optional();
     }
 
@@ -140,7 +180,13 @@ public class ReservationService {
 
     public static class ReservationConflictException extends RuntimeException {
         public ReservationConflictException(UUID orderId) {
-            super("A different reservation already exists for order " + orderId);
+            super("A different or already released reservation exists for order " + orderId);
+        }
+    }
+
+    public static class NoSuchReservationException extends RuntimeException {
+        public NoSuchReservationException(UUID orderId) {
+            super("No reservation exists for order " + orderId);
         }
     }
 }

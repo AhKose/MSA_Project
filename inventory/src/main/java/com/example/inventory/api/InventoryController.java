@@ -70,6 +70,15 @@ public class InventoryController {
                 .body(result.reservation());
     }
 
+    /**
+     * Releases an order's whole reservation (full cancellation; internal, called by Orders). Takes no body.
+     * 200 both for the first release and for repeats; the body lists the quantities returned to stock.
+     */
+    @PostMapping("/api/reservations/{orderId}/release")
+    public Reservation release(@PathVariable UUID orderId) {
+        return reservations.release(orderId).reservation();
+    }
+
     @GetMapping("/api/reservations/{orderId}")
     public Reservation getReservation(@PathVariable UUID orderId) {
         return reservations.find(orderId)

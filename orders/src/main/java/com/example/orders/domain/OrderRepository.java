@@ -48,6 +48,17 @@ public class OrderRepository {
                 .update();
     }
 
+    /**
+     * CONFIRMED -> CANCELLED as a conditional update, so that of several concurrent cancellations exactly one wins.
+     *
+     * @return true if this call changed the status
+     */
+    public boolean markCancelled(UUID id, Instant now) {
+        return jdbc.sql("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+                .params(OrderStatus.CANCELLED.name(), Timestamp.from(now), id, OrderStatus.CONFIRMED.name())
+                .update() == 1;
+    }
+
     public Optional<Order> findById(UUID id) {
         List<Order.OrderLine> lines = jdbc
                 .sql("SELECT sku, quantity FROM order_items WHERE order_id = ? ORDER BY sku")

@@ -16,22 +16,39 @@ const error = $('order-error');
 const content = $('order-content');
 const pending = $('notification-pending');
 const card = $('notification');
+const cancelCard = $('cancellation-notification');
 const timeout = $('notification-timeout');
 const none = $('notification-none');
+const cancelSection = $('cancel-section');
+const cancelStart = $('cancel-start');
+const cancelConfirm = $('cancel-confirm');
+const cancelError = $('cancel-error');
+const confirmButton = $('cancel-order-confirm');
+const dismissButton = $('cancel-order-dismiss');
 
 const STATUS = {
   CONFIRMED: { title: 'Order confirmed', tone: 'ok' },
   PENDING: { title: 'Order in progress', tone: 'warn' },
   REJECTED: { title: 'Order not placed', tone: 'err' },
   FAILED: { title: 'Order failed', tone: 'err' },
+  CANCELLED: { title: 'Order cancelled', tone: 'neutral' },
 };
+
+// The notification an order status is waiting for. Earlier notifications (e.g. the confirmation of a
+// cancelled order) stay visible when they exist.
+const EXPECTED_NOTIFICATION = {
+  CONFIRMED: { type: 'ORDER_CONFIRMED', waiting: 'Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.' },
+  CANCELLED: { type: 'ORDER_CANCELLED', waiting: 'Waiting for your cancellation notification. It is delivered asynchronously by the Notifications service.' },
+};
+
+let products = new Map();
 
 async function productsBySku() {
   const res = await api.listProducts();
   return res.ok ? new Map(res.body.map((p) => [p.sku, p])) : new Map();
 }
 
-function renderOrder(order, products) {
+function renderOrder(order) {
   const s = STATUS[order.status] || { title: 'Order', tone: 'info' };
   setTitle(`${s.title} ${order.orderId.slice(0, 8)}`);
   $('order-title').textContent = s.title;
@@ -53,32 +70,110 @@ function renderOrder(order, products) {
   const justPlaced = sessionStorage.getItem('msa-demo.just-placed') === order.orderId;
   if (justPlaced) sessionStorage.removeItem('msa-demo.just-placed');
   $('order-placed-banner').hidden = !(justPlaced && order.status === 'CONFIRMED');
+  renderCancelAction(order);
   showOnly(content, loading, notFound, error, content);
 }
 
-function showNotification(n) {
-  $('notification-message').textContent = n.message;
-  $('notification-type').textContent = n.type;
-  $('notification-order-id').textContent = n.orderId;
-  $('notification-created').textContent = formatDateTime(n.createdAt);
-  showOnly(card, pending, card, timeout, none);
+// ---- full cancellation ----------------------------------------------------------------------------------
+
+function renderCancelAction(order) {
+  cancelSection.hidden = order.status !== 'CONFIRMED';
+  cancelStart.hidden = false;
+  cancelConfirm.hidden = true;
+  cancelError.hidden = true;
+  setCancelBusy(false);
+}
+
+function setCancelBusy(busy) {
+  confirmButton.disabled = busy;
+  dismissButton.disabled = busy;
+  confirmButton.setAttribute('aria-busy', String(busy));
+  confirmButton.textContent = busy ? 'Cancelling…' : 'Yes, cancel order';
+}
+
+function showCancelError(message) {
+  cancelError.textContent = message;
+  cancelError.hidden = false;
+}
+
+async function cancelOrder() {
+  cancelError.hidden = true;
+  setCancelBusy(true);
+  const res = await api.cancelOrder(orderId);
+  if (res.ok && res.body && res.body.status === 'CANCELLED') {
+    renderOrder(res.body);
+    const banner = $('order-cancelled-banner');
+    banner.hidden = false;
+    banner.focus();
+    pollNotifications(res.body.status);
+    return;
+  }
+  setCancelBusy(false);
+  if (res.status === 404 || res.status === 409) {
+    // The order is not (or no longer) cancellable: show its current state and why.
+    await load();
+    cancelSection.hidden = false;
+    cancelStart.hidden = true;
+    showCancelError((res.body && res.body.detail) || 'This order cannot be cancelled.');
+    return;
+  }
+  showCancelError('The order could not be cancelled right now. It is still confirmed and nothing was changed. Please try again.');
+}
+
+$('cancel-order').addEventListener('click', () => {
+  cancelStart.hidden = true;
+  cancelError.hidden = true;
+  cancelConfirm.hidden = false;
+  dismissButton.focus();
+});
+dismissButton.addEventListener('click', () => {
+  cancelConfirm.hidden = true;
+  cancelStart.hidden = false;
+  $('cancel-order').focus();
+});
+confirmButton.addEventListener('click', cancelOrder);
+
+// ---- notifications --------------------------------------------------------------------------------------
+
+function fillCard(prefix, n) {
+  $(`${prefix}-message`).textContent = n.message;
+  $(`${prefix}-type`).textContent = n.type;
+  $(`${prefix}-order-id`).textContent = n.orderId;
+  $(`${prefix}-created`).textContent = formatDateTime(n.createdAt);
+}
+
+/** Shows every known notification of the order: the cancellation (if any) above the confirmation. */
+function showNotifications(list) {
+  const confirmed = list.find((n) => n.type === 'ORDER_CONFIRMED');
+  const cancelled = list.find((n) => n.type === 'ORDER_CANCELLED');
+  if (confirmed) fillCard('notification', confirmed);
+  if (cancelled) fillCard('cancellation-notification', cancelled);
+  card.hidden = !confirmed;
+  cancelCard.hidden = !cancelled;
 }
 
 let polling = 0;
-async function pollNotification() {
+let expectedStatus = null;
+async function pollNotifications(orderStatus) {
   const mine = ++polling;
-  showOnly(pending, pending, card, timeout, none);
+  expectedStatus = orderStatus;
+  const expected = EXPECTED_NOTIFICATION[orderStatus];
+  $('notification-pending-text').textContent = expected.waiting;
+  showOnly(pending, pending, timeout, none);
   for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
     const res = await api.notificationsForOrder(orderId);
     if (mine !== polling) return;
     // Non-OK answers (e.g. 502 while Notifications restarts) keep the pending state and retry.
-    if (res.ok && Array.isArray(res.body) && res.body.length > 0) {
-      showNotification(res.body[0]);
-      return;
+    if (res.ok && Array.isArray(res.body)) {
+      showNotifications(res.body);
+      if (res.body.some((n) => n.type === expected.type)) {
+        pending.hidden = true;
+        return;
+      }
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
-  showOnly(timeout, pending, card, timeout, none);
+  showOnly(timeout, pending, timeout, none);
 }
 
 async function load() {
@@ -87,7 +182,8 @@ async function load() {
     showOnly(notFound, loading, notFound, error, content);
     return;
   }
-  const [res, products] = await Promise.all([api.getOrder(orderId), productsBySku()]);
+  const [res, productMap] = await Promise.all([api.getOrder(orderId), productsBySku()]);
+  products = productMap;
   if (res.status === 404 || res.status === 400) {
     setTitle('Order not found');
     showOnly(notFound, loading, notFound, error, content);
@@ -97,17 +193,20 @@ async function load() {
     showOnly(error, loading, notFound, error, content);
     return;
   }
-  renderOrder(res.body, products);
-  if (res.body.status === 'CONFIRMED') {
-    pollNotification();
+  renderOrder(res.body);
+  if (EXPECTED_NOTIFICATION[res.body.status]) {
+    pollNotifications(res.body.status);
   } else {
+    polling++; // stop any earlier polling loop
+    card.hidden = true;
+    cancelCard.hidden = true;
     none.textContent = res.body.status === 'PENDING'
       ? 'A notification is sent once the order is confirmed.'
       : 'No notification is sent for orders that were not confirmed.';
-    showOnly(none, pending, card, timeout, none);
+    showOnly(none, pending, timeout, none);
   }
 }
 
-$('notification-retry').addEventListener('click', pollNotification);
+$('notification-retry').addEventListener('click', () => pollNotifications(expectedStatus));
 $('order-retry').addEventListener('click', load);
 load();

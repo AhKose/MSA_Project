@@ -47,6 +47,11 @@ final class Api {
         }
     }
 
+    /** POST without a request body (e.g. order cancellation). */
+    static Response postEmpty(String path) {
+        return send(HttpRequest.newBuilder(URI.create(Env.BASE_URL + path)).POST(HttpRequest.BodyPublishers.noBody()));
+    }
+
     private static Response send(HttpRequest.Builder builder) {
         HttpRequest request = builder.header("Accept", "application/json, application/problem+json")
                 .timeout(Duration.ofSeconds(15)).build();
@@ -121,5 +126,28 @@ final class Api {
                     JsonNode list = notificationsFor(orderId);
                     return list.isEmpty() ? null : list.get(0);
                 });
+    }
+
+    static Response cancelOrder(UUID orderId) {
+        return postEmpty("/api/orders/" + orderId + "/cancel");
+    }
+
+    /** Notifications of the given type for the order (e.g. ORDER_CONFIRMED, ORDER_CANCELLED). */
+    static List<JsonNode> notificationsOfType(UUID orderId, String type) {
+        List<JsonNode> result = new java.util.ArrayList<>();
+        notificationsFor(orderId).forEach(n -> {
+            if (type.equals(n.path("type").asText())) {
+                result.add(n);
+            }
+        });
+        return result;
+    }
+
+    /** Bounded polling until the order's ORDER_CANCELLED notification exists; returns it. */
+    static JsonNode awaitCancellationNotification(UUID orderId) {
+        return Await.until("ORDER_CANCELLED notification for order " + orderId, () -> {
+            List<JsonNode> list = notificationsOfType(orderId, "ORDER_CANCELLED");
+            return list.isEmpty() ? null : list.get(0);
+        });
     }
 }

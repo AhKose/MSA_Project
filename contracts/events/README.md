@@ -3,6 +3,11 @@
 | Event | Version | Producer | Exchange (type) | Routing key | Schema | Example |
 |---|---|---|---|---|---|---|
 | `order.created` | 1 | Orders | `orders.events` (topic, durable) | `order.created.v1` | [order-created.v1.schema.json](order-created.v1.schema.json) | [order-created.v1.example.json](order-created.v1.example.json) |
+| `order.cancelled` | 1 | Orders | `orders.events` (topic, durable) | `order.cancelled.v1` | [order-cancelled.v1.schema.json](order-cancelled.v1.schema.json) | [order-cancelled.v1.example.json](order-cancelled.v1.example.json) |
+
+`order.created.v1` is unchanged by the cancellation feature. Most of this document uses it as the worked example;
+the same rules (versioning, closed producer schema, tolerant consumer, delivery guarantees) apply to `order.cancelled.v1`,
+which is described in [its own section](#ordercancelled-v1-full-cancellation).
 
 ## Routing
 
@@ -12,6 +17,10 @@ Orders --(outbox relay, publisher confirms)--> exchange orders.events (topic, vh
         └── binding "order.created.v1" ──> queue notifications.order-created.v1 (quorum) ──> Notifications
                                               └─ rejected / unreadable messages
                                                  ──> exchange notifications.dlx ──> queue notifications.order-created.v1.dlq
+    routing key order.cancelled.v1
+        └── binding "order.cancelled.v1" ──> queue notifications.order-cancelled.v1 (quorum) ──> Notifications
+                                                └─ rejected / unreadable messages
+                                                   ──> exchange notifications.dlx ──> queue notifications.order-cancelled.v1.dlq
 ```
 
 The exchange, queues, bindings, users and permissions are declared in
@@ -109,6 +118,62 @@ Consequences for changes to v1:
   so it requires `order.created.v2` (see *Evolution rules*). Consumer compatibility has to be checked per consumer.
   Schema conformance alone says nothing about it.
 
+## order.cancelled v1 (full cancellation)
+
+Published by Orders once per cancelled order, **after Inventory has released the whole reservation**.
+`POST /api/orders/{orderId}/cancel` first calls Inventory's internal `POST /api/reservations/{orderId}/release`. Then, in one
+database transaction, it changes the order from `CONFIRMED` to `CANCELLED` with a conditional update and writes the event to the
+outbox. Only the request that wins that status change writes an event. Repeated or concurrent cancellation requests
+therefore never create a second logical event (a second `eventId`). The relay is the same as for `order.created.v1`.
+
+```json
+{
+  "eventId": "71ea4d8a-d055-4e28-834e-6a64b120fa26",
+  "eventType": "order.cancelled",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-01T10:00:00Z",
+  "producer": "orders",
+  "data": {
+    "orderId": "a15315a7-fa2b-4072-83c9-5935d82a2677",
+    "status": "CANCELLED",
+    "items": [ { "sku": "KB-001", "quantity": 2 }, { "sku": "MS-002", "quantity": 1 } ]
+  }
+}
+```
+
+| Field | Rule |
+|---|---|
+| envelope, `data`, each item | closed: all shown fields required, no other fields (`additionalProperties: false` at every level) |
+| `eventId`, `data.orderId` | lowercase UUID; `eventId` is also the AMQP `message_id` and the de-duplication key |
+| `eventType`, `eventVersion`, `producer`, `data.status` | `order.cancelled`, `1`, `orders`, `CANCELLED` |
+| `occurredAt` | cancellation time, ISO 8601 with a timezone (Orders emits UTC `Z`). Equals the order's `updatedAt` after cancellation. |
+| `data.items` | the exact quantities Inventory released (taken from the release response), one line per SKU, any order, 1–20 lines |
+| `sku` / `quantity` | 1–64 characters of `A–Z a–z 0–9 . _ -` / integer 1–1000 |
+
+AMQP properties: `content_type = application/json`, `message_id = <eventId>`, `type = order.cancelled.v1`,
+headers `event-type = order.cancelled` and `event-version = 1`, persistent delivery mode.
+JSON Schema cannot express "each SKU at most once" for objects. Orders guarantees it, because an order and its reservation hold
+each SKU once.
+
+**What Notifications requires** (from `OrderCancelledListener`): a readable JSON body with `eventType = "order.cancelled"`,
+`eventVersion = 1`, `eventId`, `occurredAt` and `data.orderId`. It uses `data.items` for the message text and ignores unknown
+fields, like the `order.created` reader. It stores one `ORDER_CANCELLED` notification. A re-delivery of the same `eventId` is
+ignored (unique `event_id`). A partial unique index on `(order_id) WHERE type = 'ORDER_CANCELLED'` also guarantees at most one
+cancellation notification per order. The `ORDER_CONFIRMED` notification of the order is kept. Unusable messages are dead-lettered
+to `notifications.order-cancelled.v1.dlq`.
+
+Checks:
+
+- `OrderCancelledEventV1SchemaTest` (Orders): the serializer output conforms, and the schema rejects extra fields at
+  each level, empty `items`, out-of-range quantity, invalid SKU, `occurredAt` without timezone, and a wrong `status`.
+  The checked-in example conforms.
+- `OrderServiceTest` (Orders): the release happens before the status change and the outbox write. A repeated or lost-race
+  cancellation writes no event.
+- `OrderCancelledListenerTest` (Notifications): the example is accepted, and re-delivery stores nothing new. An
+  `order.created` payload, another version and unreadable JSON are rejected without requeue.
+- `OrderCancelledEventContractTest` (black-box): the payload **actually published** conforms, and its AMQP properties and released
+  quantities match. Repeating the cancellation publishes no second event for the order.
+
 ## Delivery guarantees
 
 - At-least-once. Orders writes the event to a transactional outbox in the same database transaction
@@ -121,3 +186,4 @@ Consequences for changes to v1:
 `system-tests` binds a separate temporary queue (`smoke.order-created.<random>`, exclusive, auto-delete)
 to `orders.events` with `order.created.v1`, creates an order, and validates the received payload and AMQP
 properties against this schema. It never reads from `notifications.order-created.v1`.
+`OrderCancelledEventContractTest` does the same for `order.cancelled.v1` with `smoke.order-cancelled.<random>`.

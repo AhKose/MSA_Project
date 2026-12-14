@@ -37,6 +37,12 @@ public class OrderController {
                 .body(OrderDtos.OrderResponse.from(order));
     }
 
+    /** Full cancellation of a confirmed order. No request body; repeating it returns the cancelled order (200). */
+    @PostMapping("/{orderId}/cancel")
+    public OrderDtos.OrderResponse cancel(@PathVariable UUID orderId) {
+        return OrderDtos.OrderResponse.from(service.cancel(orderId));
+    }
+
     @GetMapping("/{orderId}")
     public OrderDtos.OrderResponse get(@PathVariable UUID orderId) {
         return repository.findById(orderId)

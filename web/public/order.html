@@ -27,6 +27,10 @@
         <strong>Thank you, your order is placed.</strong>
         Bookmark this page: its address always shows the current order status.
       </div>
+      <div class="alert alert-ok" data-testid="order-cancelled-banner" role="status" tabindex="-1" hidden>
+        <strong>Your order is cancelled.</strong>
+        Every item was returned to stock. A cancellation notification follows below.
+      </div>
       <section class="card" aria-labelledby="order-title">
         <div class="order-head">
           <div>
@@ -39,12 +43,35 @@
           <span class="badge" data-testid="order-status"></span>
         </div>
         <ul class="order-items" data-testid="order-items" aria-label="Ordered items"></ul>
+        <div class="order-actions" data-testid="cancel-section" hidden>
+          <div class="cancel-start" data-testid="cancel-start">
+            <button type="button" class="btn btn-secondary" data-testid="cancel-order">Cancel order</button>
+            <span class="muted">Cancels the whole order and returns every item to stock.</span>
+          </div>
+          <div class="alert alert-warn" data-testid="cancel-confirm" role="group" aria-labelledby="cancel-confirm-title" hidden>
+            <strong id="cancel-confirm-title">Cancel the whole order?</strong>
+            All items are released. A cancelled order cannot be restored.
+            <div class="cancel-buttons">
+              <button type="button" class="btn btn-danger" data-testid="cancel-order-confirm">Yes, cancel order</button>
+              <button type="button" class="btn btn-secondary" data-testid="cancel-order-dismiss">Keep order</button>
+            </div>
+          </div>
+          <div class="alert alert-error" data-testid="cancel-error" role="alert" hidden></div>
+        </div>
       </section>
       <section class="card panel" style="margin-top:20px" aria-labelledby="notification-title" aria-live="polite">
         <h2 id="notification-title">In-app notification</h2>
         <div class="notification-pending" data-testid="notification-pending" hidden>
           <span class="spinner" aria-hidden="true"></span>
-          <span>Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.</span>
+          <span data-testid="notification-pending-text">Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.</span>
+        </div>
+        <div class="notification-card notification-card-cancelled" data-testid="cancellation-notification" hidden>
+          <p data-testid="cancellation-notification-message"></p>
+          <dl>
+            <dt>Type</dt><dd data-testid="cancellation-notification-type"></dd>
+            <dt>Order ID</dt><dd class="mono" data-testid="cancellation-notification-order-id"></dd>
+            <dt>Received</dt><dd data-testid="cancellation-notification-created"></dd>
+          </dl>
         </div>
         <div class="notification-card" data-testid="notification" hidden>
           <p data-testid="notification-message"></p>

@@ -313,6 +313,60 @@ class BrowserSmokeTest {
         }
     }
 
+    @Test
+    @DisplayName("order detail page: full cancellation shows CANCELLED and the cancellation notification")
+    void cancelOrderFromDetailPage() {
+        Api.Response created = Api.checkout(Map.of("KB-001", 2, "MS-002", 1), Api.Contact.unique());
+        assertThat(created.status()).as("checkout, body=%s", created.raw()).isEqualTo(201);
+        String orderId = created.body().get("orderId").asText();
+        page.navigate(Env.BASE_URL + "/orders/" + orderId);
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(page.getByTestId("notification-type"))
+                .hasText("ORDER_CONFIRMED", new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        Map<String, Api.Stock> before = Api.stock();
+
+        // Asking first, and "Keep order" changes nothing.
+        page.getByTestId("cancel-order").click();
+        assertThat(page.getByTestId("cancel-confirm")).isVisible();
+        page.getByTestId("cancel-order-dismiss").click();
+        assertThat(page.getByTestId("cancel-confirm")).isHidden();
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(Api.stock()).as("stock after 'Keep order'").isEqualTo(before);
+
+        page.getByTestId("cancel-order").click();
+        Response response = page.waitForResponse(r -> r.url().endsWith("/api/orders/" + orderId + "/cancel"),
+                () -> page.getByTestId("cancel-order-confirm").click());
+        assertThat(response.status()).as("cancel response").isEqualTo(200);
+
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("order-title")).hasText("Order cancelled");
+        assertThat(page.getByTestId("order-cancelled-banner")).isVisible();
+        assertThat(page.getByTestId("cancel-section")).isHidden();
+        assertThat(page.getByTestId("cancellation-notification-order-id"))
+                .hasText(orderId, new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("cancellation-notification-type")).hasText("ORDER_CANCELLED");
+        assertThat(page.getByTestId("cancellation-notification-message")).containsText(orderId);
+        assertThat(page.getByTestId("notification-pending")).isHidden();
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED"); // confirmation still shown
+
+        Map<String, Api.Stock> after = Api.stock();
+        assertThat(after.get("KB-001")).as("KB-001 after cancellation")
+                .isEqualTo(new Api.Stock(before.get("KB-001").available() + 2, before.get("KB-001").reserved() - 2));
+        assertThat(after.get("MS-002")).as("MS-002 after cancellation")
+                .isEqualTo(new Api.Stock(before.get("MS-002").available() + 1, before.get("MS-002").reserved() - 1));
+        before.keySet().stream().filter(s -> !s.equals("KB-001") && !s.equals("MS-002"))
+                .forEach(s -> assertThat(after.get(s)).as("untouched %s", s).isEqualTo(before.get(s)));
+
+        // Reopening shows the cancelled order with both notifications and no cancel action.
+        page.reload();
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("cancel-section")).isHidden();
+        assertThat(page.getByTestId("order-cancelled-banner")).isHidden();
+        assertThat(page.getByTestId("cancellation-notification-type")).hasText("ORDER_CANCELLED");
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
+        assertThat(Api.notificationsOfType(UUID.fromString(orderId), "ORDER_CANCELLED")).hasSize(1);
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------------
 
     void addFromProductPage(String sku, int quantity) {

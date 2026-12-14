@@ -63,7 +63,39 @@ public class InventoryClient {
         }
     }
 
+    /**
+     * Asks Inventory to release the whole reservation of an order ({@code POST /api/reservations/{orderId}/release}).
+     * Idempotent in Inventory: repeating it never returns stock twice.
+     *
+     * @return the lines Inventory released, i.e. exactly the quantities returned to stock
+     * @throws InventoryUnavailableException if Inventory cannot be reached or does not confirm the release
+     */
+    public List<Order.OrderLine> release(UUID orderId) {
+        try {
+            return http.post()
+                    .uri("/api/reservations/{orderId}/release", orderId)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
+                    .exchange((request, response) -> {
+                        if (response.getStatusCode().value() != HttpStatus.OK.value()) {
+                            throw new InventoryUnavailableException(
+                                    "Inventory answered " + response.getStatusCode().value() + " to release", null);
+                        }
+                        ReleasedReservation r = response.bodyTo(ReleasedReservation.class);
+                        if (r == null || !"RELEASED".equals(r.status()) || r.items() == null || r.items().isEmpty()) {
+                            throw new InventoryUnavailableException("Inventory did not confirm the release", null);
+                        }
+                        return r.items().stream().map(i -> new Order.OrderLine(i.sku(), i.quantity())).toList();
+                    });
+        } catch (RestClientException e) {
+            throw new InventoryUnavailableException("Inventory could not be reached: " + e.getMessage(), e);
+        }
+    }
+
     record ReservationRequest(UUID orderId, List<ReservationItem> items) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ReleasedReservation(UUID orderId, String status, List<ReservationItem> items) {
     }
 
     record ReservationItem(String sku, int quantity) {

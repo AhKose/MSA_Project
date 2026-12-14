@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: Notifications API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Owned by the Notifications service. Records are created asynchronously from
-    `order.created.v1` events (see contracts/events). They are read-only over HTTP.
-    An order has at most one ORDER_CONFIRMED notification. An empty list means the event has not
-    been processed yet, or the order was never confirmed.
+    `order.created.v1` and (since 1.1.0) `order.cancelled.v1` events (see contracts/events). They are read-only over HTTP.
+    An order has at most one ORDER_CONFIRMED and at most one ORDER_CANCELLED notification; re-delivered events
+    (same eventId) never create another one. A cancelled order keeps its ORDER_CONFIRMED notification.
+    An empty list means the event has not been processed yet, or the order was never confirmed.
 servers:
   - url: http://localhost:8080
     description: Through the web gateway (Compose). Inside the Compose network the service is http://notifications:8080.
@@ -22,7 +23,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Possibly empty list.
+          description: Possibly empty list, oldest first (a cancelled order lists ORDER_CONFIRMED, then ORDER_CANCELLED).
           content:
             application/json:
               schema:
@@ -57,10 +58,17 @@ components:
       properties:
         id: { type: string, format: uuid }
         orderId: { type: string, format: uuid }
-        eventId: { type: string, format: uuid, description: The eventId of the consumed order.created.v1 event. }
-        type: { const: ORDER_CONFIRMED }
+        eventId: { type: string, format: uuid, description: The eventId of the consumed order.created.v1 or order.cancelled.v1 event. }
+        type:
+          type: string
+          enum: [ORDER_CONFIRMED, ORDER_CANCELLED]
+          description: ORDER_CONFIRMED from order.created.v1; ORDER_CANCELLED (since 1.1.0) from order.cancelled.v1.
         channel: { const: IN_APP }
-        message: { type: string, example: 'Order 0b9e7d52-8c4f-4e1a-b7d3-5f2a6c9e1d84 confirmed: 2 item(s), 3 unit(s) reserved.' }
+        message:
+          type: string
+          examples:
+            - 'Order 0b9e7d52-8c4f-4e1a-b7d3-5f2a6c9e1d84 confirmed: 2 item(s), 3 unit(s) reserved.'
+            - 'Order a15315a7-fa2b-4072-83c9-5935d82a2677 cancelled: 2 item(s), 3 unit(s) released.'
         eventOccurredAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
     Problem:

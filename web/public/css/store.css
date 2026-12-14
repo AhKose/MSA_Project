@@ -60,6 +60,8 @@ code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; f
 .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
 .btn-secondary:hover { background: var(--bg); color: var(--text); }
 .btn-link { background: none; border: 0; padding: 4px 6px; color: var(--brand); font-weight: 600; }
+.btn-danger { background: var(--err); color: #fff; }
+.btn-danger:hover { background: #861a1a; color: #fff; }
 .btn:disabled { opacity: .6; cursor: not-allowed; }
 .btn-block { width: 100%; }
 .btn:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
@@ -69,6 +71,7 @@ code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; f
 .badge-warn { background: var(--warn-bg); color: var(--warn); }
 .badge-err { background: var(--err-bg); color: var(--err); }
 .badge-info { background: var(--brand-soft); color: var(--brand-dark); }
+.badge-neutral { background: #eceff3; color: var(--muted); }
 
 .alert { border-radius: 10px; padding: 14px 16px; margin: 0 0 16px; }
 /* Focused error banners and fields must not end up under the sticky header. */
@@ -171,6 +174,13 @@ legend { font-weight: 700; font-size: 1.05rem; margin-bottom: 10px; padding: 0; 
 .notification-card p { margin: 0 0 8px; font-weight: 600; }
 .notification-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; color: var(--text); font-size: .9rem; }
 .notification-card dd { margin: 0; word-break: break-all; }
+.notification-card:not([hidden]) + .notification-card { margin-top: 12px; }
+.notification-card-cancelled { background: #eceff3; color: var(--text); }
+.order-actions { padding: 16px 24px 20px; border-top: 1px solid var(--border); }
+.order-actions .alert { margin: 0; }
+.order-actions .alert:not([hidden]) + .alert { margin-top: 12px; }
+.cancel-start { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.cancel-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: #fff;
   padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 20; max-width: calc(100% - 32px); }
@@ -196,4 +206,5 @@ legend { font-weight: 700; font-size: 1.05rem; margin-bottom: 10px; padding: 0; 
   .form-grid { grid-template-columns: 1fr; }
   .order-items li { grid-template-columns: 56px 1fr auto; padding: 12px 16px; }
   .order-items img { width: 56px; height: 42px; }
+  .order-actions { padding: 14px 16px 16px; }
 }

@@ -1,9 +1,13 @@
 openapi: 3.1.0
 info:
   title: Orders API
-  version: 1.1.0
+  version: 1.2.0
   description: |
-    Owned by the Orders service. Creates orders (v0 API and storefront checkout) and exposes their status.
+    Owned by the Orders service. Creates orders (v0 API and storefront checkout), cancels confirmed orders
+    and exposes their status.
+    Version 1.2.0 adds full cancellation, `POST /api/orders/{orderId}/cancel`, and the order status CANCELLED.
+    A cancellation releases the order's whole reservation in Inventory and then publishes `order.cancelled.v1`
+    asynchronously (see contracts/events). Request and response shapes of the existing operations are unchanged.
     Version 1.1.0 adds `POST /api/checkout` and the structured `fieldErrors` member of 400 problems.
     Both are additive: `POST /api/orders`, `GET /api/orders/{orderId}` and order.created.v1 are unchanged.
     Creating an order synchronously reserves all items in Inventory (all-or-nothing).
@@ -128,6 +132,62 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+  /api/orders/{orderId}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Fully cancel a confirmed order and release its stock
+      description: |
+        Takes no request body. For a CONFIRMED order, Orders asks Inventory to release the order's whole reservation
+        (every reserved quantity goes back to the available stock of its own SKU). After Inventory has released it,
+        the order becomes CANCELLED and one `order.cancelled.v1` event is published asynchronously; Notifications then
+        stores one ORDER_CANCELLED notification. The response is returned after the release.
+
+        Idempotent: repeating the request for a CANCELLED order returns 200 with the cancelled order and changes
+        nothing (no further stock change, no second event, no second notification). Concurrent requests for the same
+        order also produce a single cancellation.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The cancelled order (status CANCELLED; `updatedAt` is the cancellation time). Same shape as GET.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400':
+          description: orderId is not a UUID.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: 'No such order (`type: urn:msa-v0:problem:not-found`).'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: |
+            The order was never confirmed (status PENDING, REJECTED or FAILED), so nothing is reserved and nothing
+            can be cancelled (`type: urn:msa-v0:problem:order-not-cancellable`). Nothing changes.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/OrderNotCancellableProblem' }
+              example:
+                type: urn:msa-v0:problem:order-not-cancellable
+                title: Order not cancellable
+                status: 409
+                detail: Only confirmed orders can be cancelled. This order was never confirmed, so nothing was reserved.
+                instance: /api/orders/3c3c9a1e-6a53-4c1e-9b9f-4b7d0c6f2f11/cancel
+                orderId: 3c3c9a1e-6a53-4c1e-9b9f-4b7d0c6f2f11
+                orderStatus: REJECTED
+        '503':
+          description: |
+            Inventory could not be reached or did not confirm the release (`type: urn:msa-v0:problem:inventory-unavailable`).
+            The order is not cancelled and stays CONFIRMED; retrying is safe (the release is idempotent in Inventory).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /api/orders/{orderId}:
     get:
       operationId: getOrder
@@ -203,12 +263,14 @@ components:
         orderId: { type: string, format: uuid }
         status:
           type: string
-          enum: [PENDING, CONFIRMED, REJECTED, FAILED]
+          enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLED]
           description: |
             PENDING   - stored, reservation in progress
             CONFIRMED - all items reserved, order.created.v1 published (asynchronously)
             REJECTED  - Inventory refused the reservation, nothing reserved
             FAILED    - Inventory unreachable, outcome unknown
+            CANCELLED - (since 1.2.0) was CONFIRMED; Inventory released all items, order.cancelled.v1 published
+                        (asynchronously). Final.
         rejectionReason:
           type: [string, 'null']
           enum: [INSUFFICIENT_STOCK, UNKNOWN_PRODUCT, INVENTORY_UNAVAILABLE, null]
@@ -256,6 +318,14 @@ components:
                   sku: { type: string }
                   requested: { type: integer }
                   available: { type: integer }
+    OrderNotCancellableProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [orderId, orderStatus]
+          properties:
+            orderId: { type: string, format: uuid }
+            orderStatus: { type: string, enum: [PENDING, REJECTED, FAILED] }
     UnknownProductProblem:
       allOf:
         - $ref: '#/components/schemas/Problem'

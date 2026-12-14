@@ -1,15 +1,18 @@
 openapi: 3.1.0
 info:
   title: Inventory API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owned by the Inventory service. Holds product records (catalog content and stock) and order reservations.
     Version 1.1.0 adds the optional catalog fields description, imageUrl and imageAlt (additive).
-    Reservations are all-or-nothing per order and idempotent per orderId.
+    Version 1.2.0 adds `POST /api/reservations/{orderId}/release` (full cancellation), the reservation status
+    RELEASED and the `releasedAt` member. A product's `reserved` counts only reservations that are still RESERVED.
+    Reservations are all-or-nothing per order and idempotent per orderId; so are releases.
 
     Exposure: the web gateway (http://localhost:8080) forwards only GET requests.
-    `PUT /api/products` (stock administration / demo data) and `POST /api/reservations`
-    (called by Orders) are reachable only inside the Compose network at http://inventory:8080.
+    `PUT /api/products` (stock administration / demo data), `POST /api/reservations` and
+    `POST /api/reservations/{orderId}/release` (both called by Orders) are reachable only inside the Compose
+    network at http://inventory:8080.
 servers:
   - url: http://inventory:8080
     description: Inside the Compose network
@@ -77,6 +80,7 @@ paths:
       description: |
         Either every line is reserved and available stock is decremented, or nothing changes.
         Repeating the call with the same orderId and the same items returns the existing reservation (200).
+        A RELEASED reservation is final: reserving the same orderId again is a reservation-conflict (409).
       requestBody:
         required: true
         content:
@@ -101,7 +105,7 @@ paths:
         '409':
           description: |
             `urn:msa-v0:problem:insufficient-stock`: at least one line exceeds available stock; nothing reserved.
-            `urn:msa-v0:problem:reservation-conflict`: a different reservation exists for this orderId.
+            `urn:msa-v0:problem:reservation-conflict`: a different or already released reservation exists for this orderId.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/InsufficientStockProblem' }
@@ -110,6 +114,29 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/UnknownProductProblem' }
+  /api/reservations/{orderId}/release:
+    post:
+      operationId: releaseReservation
+      summary: Release the whole reservation of an order (internal; called by Orders for a full cancellation)
+      description: |
+        Takes no request body. In one transaction every reserved quantity is added back to the available stock of
+        its own SKU, and the reservation becomes RELEASED, so it no longer counts in the products' `reserved`.
+        Other products and other reservations are unchanged.
+        Idempotent per orderId: repeating the call returns the released reservation (200) and changes nothing.
+        Concurrent calls are serialised on the reservation row, so stock is returned exactly once.
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The released reservation. `items` are exactly the quantities returned to stock.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '404':
+          description: No reservation exists for this order. Nothing changes.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /api/reservations/{orderId}:
     get:
       operationId: getReservation
@@ -117,7 +144,7 @@ paths:
         - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: The reservation of the order.
+          description: The reservation of the order (RESERVED, or RELEASED after a full cancellation).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Reservation' }
@@ -138,7 +165,7 @@ components:
         imageUrl: { type: [string, 'null'], description: 'Path of the product image served by the web layer, e.g. /images/products/kb-001.svg.' }
         imageAlt: { type: [string, 'null'], description: Alternative text for the image. }
         available: { type: integer, minimum: 0, description: Units that can still be reserved. }
-        reserved: { type: integer, minimum: 0, description: Units held by existing reservations. }
+        reserved: { type: integer, minimum: 0, description: Units held by reservations that are still RESERVED (released ones are not counted). }
     StockLevel:
       type: object
       required: [sku, name, available]
@@ -169,8 +196,12 @@ components:
       required: [orderId, status, createdAt, items]
       properties:
         orderId: { type: string, format: uuid }
-        status: { const: RESERVED }
+        status:
+          type: string
+          enum: [RESERVED, RELEASED]
+          description: RESERVED holds stock; RELEASED (since 1.2.0) returned all of it after a full cancellation. Final.
         createdAt: { type: string, format: date-time }
+        releasedAt: { type: [string, 'null'], format: date-time, description: 'Since 1.2.0. Set when RELEASED, otherwise null.' }
         items:
           type: array
           items:
