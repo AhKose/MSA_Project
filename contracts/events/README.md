@@ -3,6 +3,20 @@
 | Event | Version | Producer | Exchange (type) | Routing key | Schema | Example |
 |---|---|---|---|---|---|---|
 | `order.created` | 1 | Orders | `orders.events` (topic, durable) | `order.created.v1` | [order-created.v1.schema.json](order-created.v1.schema.json) | [order-created.v1.example.json](order-created.v1.example.json) |
+| `order.cancelled` | 1 | Orders | `orders.events` (topic, durable) | `order.cancelled.v1` | [order-cancelled.v1.schema.json](order-cancelled.v1.schema.json) | [order-cancelled.v1.example.json](order-cancelled.v1.example.json) |
+
+## Full cancellation
+
+After Inventory releases a confirmed order's reservation, Orders saves the `CANCELLED` status and one
+`order.cancelled.v1` outbox row in the same transaction. The event includes the order ID and the exact
+quantities Inventory released, one line per SKU. `occurredAt` is the cancellation timestamp. A repeated
+cancellation returns the saved order. If the relay retries delivery, it uses the original outbox event ID.
+
+The publisher sets AMQP `content_type = application/json`, `message_id = <eventId>`, `type = order.cancelled.v1`,
+and headers `event-type = order.cancelled` and `event-version = 1`. The `order.cancelled.v1` binding routes to
+the durable quorum queue `notifications.order-cancelled.v1`. Rejected messages go through `notifications.dlx`
+to `notifications.order-cancelled.v1.dlq`. Notifications deduplicates by `eventId` and stores an `ORDER_CANCELLED`
+record alongside the order's `ORDER_CONFIRMED` record.
 
 ## Routing
 
@@ -111,8 +125,8 @@ Consequences for changes to v1:
 
 ## Delivery guarantees
 
-- At-least-once. Orders writes the event to a transactional outbox in the same database transaction
-  that confirms the order. A relay publishes it with publisher confirms and marks it published afterwards.
+- At-least-once. Orders writes each event to a transactional outbox in the same database transaction
+  that records the corresponding status. A relay publishes it with publisher confirms and marks it published afterwards.
 - Consumers must be idempotent. Notifications enforces a unique constraint on `eventId`.
 - Messages are persistent and queues are durable quorum queues, so they survive broker restarts with the volume.
 

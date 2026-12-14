@@ -63,10 +63,32 @@ public class InventoryClient {
         }
     }
 
+    public List<Order.OrderLine> release(UUID orderId) {
+        ReleasedReservation released;
+        try {
+            released = http.post()
+                    .uri("/api/reservations/{orderId}/release", orderId)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(ReleasedReservation.class);
+        } catch (RestClientException e) {
+            throw new InventoryUnavailableException("Inventory did not confirm the reservation release", e);
+        }
+        if (released == null || !orderId.equals(released.orderId()) || !"RELEASED".equals(released.status())
+                || released.items() == null || released.items().isEmpty()) {
+            throw new InventoryUnavailableException("Inventory returned an invalid release response", null);
+        }
+        return released.items().stream().map(i -> new Order.OrderLine(i.sku(), i.quantity())).toList();
+    }
+
     record ReservationRequest(UUID orderId, List<ReservationItem> items) {
     }
 
     record ReservationItem(String sku, int quantity) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ReleasedReservation(UUID orderId, String status, List<ReservationItem> items) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

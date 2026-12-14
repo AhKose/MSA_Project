@@ -41,6 +41,11 @@ public class OrderController {
     public OrderDtos.OrderResponse get(@PathVariable UUID orderId) {
         return repository.findById(orderId)
                 .map(OrderDtos.OrderResponse::from)
-                .orElseThrow(() -> new ApiExceptionHandler.NotFoundException("Order " + orderId + " not found"));
+                .orElseThrow(() -> new OrderService.OrderNotFoundException(orderId));
+    }
+
+    @PostMapping("/{orderId}/cancel")
+    public OrderDtos.OrderResponse cancel(@PathVariable UUID orderId) {
+        return OrderDtos.OrderResponse.from(service.cancel(orderId));
     }
 }

@@ -92,6 +92,24 @@ class ReservationServiceIntegrationTest {
     }
 
     @Test
+    void releaseRetriesKeepTheOriginalLinesAndRestoreStockOnce() {
+        UUID orderId = UUID.randomUUID();
+        var lines = List.of(new Reservation.Line("A", 3), new Reservation.Line("B", 2));
+        reservations.reserve(orderId, lines);
+        reservations.reserve(UUID.randomUUID(), List.of(new Reservation.Line("A", 1)));
+
+        Reservation released = reservations.release(orderId).orElseThrow();
+        assertThat(released.status()).isEqualTo("RELEASED");
+        assertThat(released.items()).containsExactlyElementsOf(lines);
+        assertThat(reservations.release(orderId)).contains(released);
+        assertThat(available()).containsEntry("A", 9).containsEntry("B", 2);
+        assertThat(products.findBySku("A")).get().extracting(Product::reserved).isEqualTo(1);
+        assertThat(products.findBySku("B")).get().extracting(Product::reserved).isEqualTo(0);
+        assertThatThrownBy(() -> reservations.reserve(orderId, lines))
+                .isInstanceOf(ReservationService.ReservationConflictException.class);
+    }
+
+    @Test
     void catalogFieldsSurviveStockOnlyUpdates() {
         products.upsert(List.of(new ProductRepository.StockLevel("A", "Product A", 10, "A fine product",
                 "/images/products/a.svg", "Drawing of product A")));

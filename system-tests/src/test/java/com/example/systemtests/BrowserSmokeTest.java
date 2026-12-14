@@ -90,6 +90,31 @@ class BrowserSmokeTest {
     // ---- journeys ----------------------------------------------------------------------------------------------
 
     @Test
+    @DisplayName("order detail: cancel an order and show its cancellation notification")
+    void cancelsConfirmedOrder() {
+        var created = Api.createOrder(Map.of("KB-001", 2));
+        assertThat(created.status()).isEqualTo(201);
+        String orderId = created.body().path("orderId").asText();
+        page.navigate(Env.BASE_URL + "/orders/" + orderId);
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+
+        Response cancelled = page.waitForResponse(r -> r.url().endsWith("/api/orders/" + orderId + "/cancel"),
+                () -> page.getByTestId("order-cancel").click());
+        assertThat(cancelled.status()).isEqualTo(200);
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("order-cancel")).isHidden();
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CANCELLED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-order-id")).hasText(orderId);
+
+        page.reload();
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CANCELLED");
+    }
+
+    @Test
     @DisplayName("product detail page: add an item; the cart survives navigation and refresh")
     void cartSurvivesNavigationAndRefresh() {
         page.navigate(Env.BASE_URL + "/products/KB-001");

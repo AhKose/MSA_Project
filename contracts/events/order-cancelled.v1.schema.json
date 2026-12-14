@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:msa-v0:events:order.cancelled:v1",
+  "title": "order.cancelled v1",
+  "description": "Orders publishes this event on orders.events with routing key order.cancelled.v1 after Inventory releases a confirmed order's entire reservation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "order.cancelled" },
+    "eventVersion": { "type": "integer", "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time", "description": "Time the order became CANCELLED." },
+    "producer": { "const": "orders" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId", "status", "items"],
+      "properties": {
+        "orderId": { "type": "string", "format": "uuid" },
+        "status": { "const": "CANCELLED" },
+        "items": {
+          "type": "array",
+          "description": "Exact quantities released by Inventory, one line per SKU in any order.",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sku", "quantity"],
+            "properties": {
+              "sku": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$" },
+              "quantity": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

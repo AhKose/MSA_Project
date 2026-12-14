@@ -16,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.example.orders.inventory.InventoryClient;
 import com.example.orders.inventory.InventoryUnavailableException;
 import com.example.orders.inventory.ReservationOutcome;
+import com.example.orders.outbox.OrderCancelledEventV1;
 import com.example.orders.outbox.OrderCreatedEventV1;
 import com.example.orders.outbox.OutboxRepository;
 
@@ -102,6 +103,29 @@ public class OrderService {
         });
     }
 
+    public Order cancel(UUID orderId) {
+        return tx.execute(status -> {
+            Order order = orders.findByIdForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+            if (order.status() == OrderStatus.CANCELLED) {
+                return order;
+            }
+            if (order.status() != OrderStatus.CONFIRMED) {
+                throw new OrderNotCancellableException(order.status());
+            }
+
+            // Inventory retains the released reservation, so this can be retried if the Orders commit fails.
+            List<Order.OrderLine> releasedItems = inventory.release(orderId);
+            Instant cancelledAt = now();
+            orders.updateStatus(orderId, OrderStatus.CANCELLED, null, cancelledAt);
+            UUID eventId = UUID.randomUUID();
+            OrderCancelledEventV1 event = OrderCancelledEventV1.from(eventId, orderId, cancelledAt, releasedItems);
+            outbox.insert(new OutboxRepository.OutboxMessage(eventId, orderId, OrderCancelledEventV1.EVENT_TYPE,
+                    OrderCancelledEventV1.EVENT_VERSION, OrderCancelledEventV1.ROUTING_KEY,
+                    json.writeValueAsString(event), cancelledAt));
+            return new Order(orderId, OrderStatus.CANCELLED, null, order.createdAt(), cancelledAt, order.items());
+        });
+    }
+
     private static void rejectDuplicateSkus(List<Order.OrderLine> lines) {
         Set<String> seen = new HashSet<>();
         for (Order.OrderLine line : lines) {
@@ -170,6 +194,18 @@ public class OrderService {
     public static class InvalidOrderException extends RuntimeException {
         public InvalidOrderException(String message) {
             super(message);
+        }
+    }
+
+    public static class OrderNotFoundException extends RuntimeException {
+        public OrderNotFoundException(UUID orderId) {
+            super("Order " + orderId + " not found");
+        }
+    }
+
+    public static class OrderNotCancellableException extends RuntimeException {
+        public OrderNotCancellableException(OrderStatus status) {
+            super("Only confirmed orders can be cancelled. Current status: " + status);
         }
     }
 }

@@ -32,6 +32,7 @@ export const api = {
   // Orders
   checkout: (payload) => request('POST', '/api/checkout', payload),
   getOrder: (orderId) => request('GET', `/api/orders/${enc(orderId)}`),
+  cancelOrder: (orderId) => request('POST', `/api/orders/${enc(orderId)}/cancel`),
   // Notifications
   notificationsForOrder: (orderId) => request('GET', `/api/notifications?orderId=${enc(orderId)}`),
 };

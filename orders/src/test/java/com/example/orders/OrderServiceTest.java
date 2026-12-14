@@ -90,6 +90,25 @@ class OrderServiceTest {
     }
 
     @Test
+    void cancellationCanBeRetriedWhenInventoryDoesNotConfirmRelease() {
+        UUID orderId = UUID.randomUUID();
+        Instant createdAt = Instant.now();
+        var lines = List.of(new Order.OrderLine("KB-001", 2), new Order.OrderLine("MS-002", 1));
+        var confirmed = new Order(orderId, OrderStatus.CONFIRMED, null, createdAt, createdAt, lines);
+        when(orders.findByIdForUpdate(orderId)).thenReturn(Optional.of(confirmed));
+        when(inventory.release(orderId)).thenThrow(new InventoryUnavailableException("timeout", null)).thenReturn(lines);
+
+        assertThatThrownBy(() -> service.cancel(orderId)).isInstanceOf(InventoryUnavailableException.class);
+        verify(orders, never()).updateStatus(any(), any(), any(), any());
+        verify(outbox, never()).insert(any());
+
+        Order cancelled = service.cancel(orderId);
+        assertThat(cancelled.status()).isEqualTo(OrderStatus.CANCELLED);
+        verify(orders).updateStatus(orderId, OrderStatus.CANCELLED, null, cancelled.updatedAt());
+        verify(outbox).insert(any());
+    }
+
+    @Test
     void duplicateSkusAreRejectedBeforeAnythingIsStored() {
         assertThatThrownBy(() -> service.create(List.of(new Order.OrderLine("KB-001", 1), new Order.OrderLine("KB-001", 2))))
                 .isInstanceOf(OrderService.InvalidOrderException.class);

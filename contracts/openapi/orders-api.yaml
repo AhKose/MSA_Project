@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Orders API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owned by the Orders service. Creates orders (v0 API and storefront checkout) and exposes their status.
     Version 1.1.0 adds `POST /api/checkout` and the structured `fieldErrors` member of 400 problems.
-    Both are additive: `POST /api/orders`, `GET /api/orders/{orderId}` and order.created.v1 are unchanged.
+    Version 1.2.0 adds full cancellation and the CANCELLED order status.
     Creating an order synchronously reserves all items in Inventory (all-or-nothing).
     On success the order is CONFIRMED and the event `order.created.v1` is published
     asynchronously (see contracts/events). Rejected orders are stored with status REJECTED
@@ -153,6 +153,42 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+  /api/orders/{orderId}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Cancel a confirmed order and release its reservation
+      description: |
+        This operation takes no request body. Orders saves CANCELLED after Inventory releases the entire reservation.
+        Orders then publishes one logical `order.cancelled.v1` event asynchronously. Repeating the request returns
+        the saved CANCELLED order, with no further stock or event changes.
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Order is CANCELLED and its reservation has been released.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400':
+          description: orderId is not a UUID.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: No such order.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: 'The order was never confirmed (`type: urn:msa-v0:problem:order-not-cancellable`).'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: 'Inventory did not confirm the release (`type: urn:msa-v0:problem:inventory-unavailable`). Retry cancellation.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 components:
   schemas:
     CreateOrderRequest:
@@ -203,12 +239,13 @@ components:
         orderId: { type: string, format: uuid }
         status:
           type: string
-          enum: [PENDING, CONFIRMED, REJECTED, FAILED]
+          enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLED]
           description: |
             PENDING   - stored, reservation in progress
             CONFIRMED - all items reserved, order.created.v1 published (asynchronously)
             REJECTED  - Inventory refused the reservation, nothing reserved
             FAILED    - Inventory unreachable, outcome unknown
+            CANCELLED - reservation released, order.cancelled.v1 published (asynchronously)
         rejectionReason:
           type: [string, 'null']
           enum: [INSUFFICIENT_STOCK, UNKNOWN_PRODUCT, INVENTORY_UNAVAILABLE, null]

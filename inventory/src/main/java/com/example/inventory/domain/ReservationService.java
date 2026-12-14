@@ -40,8 +40,11 @@ public class ReservationService {
     public Result reserve(UUID orderId, List<Reservation.Line> lines) {
         Optional<Reservation> existing = find(orderId);
         if (existing.isPresent()) {
+            if ("RELEASED".equals(existing.get().status())) {
+                throw new ReservationConflictException("The reservation was already released for order " + orderId);
+            }
             if (!sameLines(existing.get().items(), lines)) {
-                throw new ReservationConflictException(orderId);
+                throw new ReservationConflictException("A different reservation already exists for order " + orderId);
             }
             return new Result(existing.get(), false);
         }
@@ -87,6 +90,24 @@ public class ReservationService {
                     .update();
         }
         return new Result(find(orderId).orElseThrow(), true);
+    }
+
+    @Transactional
+    public Optional<Reservation> release(UUID orderId) {
+        // Only the transaction that changes the reservation status may restore its stock.
+        int changed = jdbc.sql("UPDATE reservations SET status = 'RELEASED' WHERE order_id = ? AND status = 'RESERVED'")
+                .param(orderId)
+                .update();
+        Optional<Reservation> reservation = find(orderId);
+        if (changed == 1) {
+            // find returns the lines in SKU order, matching the lock order used by reserve.
+            for (Reservation.Line line : reservation.orElseThrow().items()) {
+                jdbc.sql("UPDATE products SET available = available + ?, updated_at = now() WHERE sku = ?")
+                        .params(line.quantity(), line.sku())
+                        .update();
+            }
+        }
+        return reservation.filter(r -> "RELEASED".equals(r.status()));
     }
 
     public Optional<Reservation> find(UUID orderId) {
@@ -139,8 +160,8 @@ public class ReservationService {
     }
 
     public static class ReservationConflictException extends RuntimeException {
-        public ReservationConflictException(UUID orderId) {
-            super("A different reservation already exists for order " + orderId);
+        public ReservationConflictException(String message) {
+            super(message);
         }
     }
 }

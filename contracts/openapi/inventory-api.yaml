@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
   title: Inventory API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owned by the Inventory service. Holds product records (catalog content and stock) and order reservations.
     Version 1.1.0 adds the optional catalog fields description, imageUrl and imageAlt (additive).
     Reservations are all-or-nothing per order and idempotent per orderId.
+    Version 1.2.0 adds full reservation release and the RELEASED reservation status.
 
     Exposure: the web gateway (http://localhost:8080) forwards only GET requests.
-    `PUT /api/products` (stock administration / demo data) and `POST /api/reservations`
-    (called by Orders) are reachable only inside the Compose network at http://inventory:8080.
+    `PUT /api/products`, `POST /api/reservations` and `POST /api/reservations/{orderId}/release`
+    are reachable only inside the Compose network at http://inventory:8080.
 servers:
   - url: http://inventory:8080
     description: Inside the Compose network
@@ -76,7 +77,7 @@ paths:
       summary: Reserve all items of an order atomically (internal; called by Orders)
       description: |
         Either every line is reserved and available stock is decremented, or nothing changes.
-        Repeating the call with the same orderId and the same items returns the existing reservation (200).
+        Repeating the call with the same orderId and the same items returns the existing active reservation (200).
       requestBody:
         required: true
         content:
@@ -101,10 +102,13 @@ paths:
         '409':
           description: |
             `urn:msa-v0:problem:insufficient-stock`: at least one line exceeds available stock; nothing reserved.
-            `urn:msa-v0:problem:reservation-conflict`: a different reservation exists for this orderId.
+            `urn:msa-v0:problem:reservation-conflict`: a different or released reservation exists for this orderId.
           content:
             application/problem+json:
-              schema: { $ref: '#/components/schemas/InsufficientStockProblem' }
+              schema:
+                anyOf:
+                  - { $ref: '#/components/schemas/InsufficientStockProblem' }
+                  - { $ref: '#/components/schemas/Problem' }
         '422':
           description: '`urn:msa-v0:problem:unknown-product`: at least one SKU does not exist; nothing reserved.'
           content:
@@ -117,12 +121,37 @@ paths:
         - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: The reservation of the order.
+          description: The reservation of the order. A released reservation retains its original items.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Reservation' }
         '404':
           description: No reservation exists for this order (e.g. the order was rejected).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/reservations/{orderId}/release:
+    post:
+      operationId: releaseReservation
+      summary: Release an entire reservation (internal, called by Orders)
+      description: |
+        This operation takes no request body. Inventory restores available stock and drops the released
+        quantities from reserved stock in one transaction. Retrying returns the same released reservation.
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Reservation is RELEASED. Items lists the quantities released from each SKU.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '400':
+          description: orderId is not a UUID.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: No reservation exists for this order.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -169,7 +198,7 @@ components:
       required: [orderId, status, createdAt, items]
       properties:
         orderId: { type: string, format: uuid }
-        status: { const: RESERVED }
+        status: { type: string, enum: [RESERVED, RELEASED] }
         createdAt: { type: string, format: date-time }
         items:
           type: array

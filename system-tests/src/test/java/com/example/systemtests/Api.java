@@ -37,6 +37,11 @@ final class Api {
         return send(HttpRequest.newBuilder(URI.create(Env.BASE_URL + path)).GET());
     }
 
+    static Response post(String path) {
+        return send(HttpRequest.newBuilder(URI.create(Env.BASE_URL + path))
+                .POST(HttpRequest.BodyPublishers.noBody()));
+    }
+
     static Response post(String path, Object body) {
         try {
             return send(HttpRequest.newBuilder(URI.create(Env.BASE_URL + path))

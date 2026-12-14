@@ -36,15 +36,19 @@
               <dt>Placed</dt><dd data-testid="order-created"></dd>
             </dl>
           </div>
-          <span class="badge" data-testid="order-status"></span>
+          <span class="badge" data-testid="order-status" role="status"></span>
         </div>
         <ul class="order-items" data-testid="order-items" aria-label="Ordered items"></ul>
+        <div class="panel" data-testid="order-cancel-actions" hidden>
+          <p class="alert alert-error" data-testid="order-cancel-error" role="alert" hidden></p>
+          <button type="button" class="btn btn-secondary" data-testid="order-cancel">Cancel order</button>
+        </div>
       </section>
       <section class="card panel" style="margin-top:20px" aria-labelledby="notification-title" aria-live="polite">
         <h2 id="notification-title">In-app notification</h2>
         <div class="notification-pending" data-testid="notification-pending" hidden>
           <span class="spinner" aria-hidden="true"></span>
-          <span>Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.</span>
+          <span data-testid="notification-wait-message"></span>
         </div>
         <div class="notification-card" data-testid="notification" hidden>
           <p data-testid="notification-message"></p>
@@ -56,7 +60,7 @@
         </div>
         <div class="alert alert-warn" data-testid="notification-timeout" hidden>
           <strong>The notification has not arrived yet.</strong>
-          Your order is safe. The notification will appear once the Notifications service has processed it.
+          The notification will appear once the Notifications service has processed it.
           <div><button type="button" class="btn btn-secondary" data-testid="notification-retry">Check again</button></div>
         </div>
         <p class="muted" data-testid="notification-none" hidden></p>
