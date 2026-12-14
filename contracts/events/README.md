@@ -3,8 +3,20 @@
 | Event | Version | Producer | Exchange (type) | Routing key | Schema | Example |
 |---|---|---|---|---|---|---|
 | `order.created` | 1 | Orders | `orders.events` (topic, durable) | `order.created.v1` | [order-created.v1.schema.json](order-created.v1.schema.json) | [order-created.v1.example.json](order-created.v1.example.json) |
+| `order.cancelled` | 1 | Orders | `orders.events` (topic, durable) | `order.cancelled.v1` | [order-cancelled.v1.schema.json](order-cancelled.v1.schema.json) | [order-cancelled.v1.example.json](order-cancelled.v1.example.json) |
 
-## Routing
+## Full cancellation
+
+After Inventory releases the reservation, Orders records `CANCELLED` and adds one event to its outbox in the same transaction.
+Repeating cancellation for the same order returns the stored order. If Inventory committed the release but Orders could not
+complete its transaction, retrying the same cancellation completes it without restoring stock twice.
+
+`order.cancelled.v1` uses `content_type = application/json`, `message_id` equal to `eventId`, and `type = order.cancelled.v1`.
+The closed payload carries the cancellation time and the released quantity for each original SKU. Its routing key binds to
+`notifications.order-cancelled.v1`, a durable quorum queue with `notifications.order-cancelled.v1.dlq` for rejected messages.
+Notifications stores one `ORDER_CANCELLED` per event ID and retains the existing `ORDER_CONFIRMED` entry.
+
+## Order creation routing
 
 ```
 Orders --(outbox relay, publisher confirms)--> exchange orders.events (topic, vhost msa)

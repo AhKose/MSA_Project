@@ -195,13 +195,18 @@ To see the pending state for longer, stop Notifications before checking out (`do
 start it again afterwards (`docker compose up -d --wait notifications`). The event waits in its durable queue, and the open
 order page shows the notification as soon as it has been processed.
 
+Use **Cancel order** on a confirmed order’s detail page to cancel all items. When Inventory has restored the stock, the page
+shows `CANCELLED` and waits for the `ORDER_CANCELLED` notification. Both confirmation and cancellation are available at
+`GET /api/notifications?orderId={orderId}`. API clients can send a bodyless `POST /api/orders/{orderId}/cancel` and repeat it
+for the same order ID. See the [Orders API](contracts/openapi/orders-api.yaml) and [event contract](contracts/events/README.md).
+
 ## 4. Services, responsibilities and data ownership
 
 | Service | Responsibility | Owns (database) | Public API ([OpenAPI](contracts/openapi)) | Talks to |
 |---|---|---|---|---|
-| **Inventory** | Product records (name, **description, image path, alt text**), stock, reservations | `products`, `reservations`, `reservation_items` | `GET /api/products[/{sku}]`, `GET /api/reservations/{orderId}`; internal: `POST /api/reservations`, `PUT /api/products` | nobody (it is called) |
-| **Orders** | Order creation, **checkout with contact and delivery details**, order status, event publication | `orders`, `order_items`, **`order_delivery_details`**, `outbox` | `POST /api/orders` (unchanged), **`POST /api/checkout`**, `GET /api/orders/{orderId}` | Inventory (sync HTTP), RabbitMQ (publishes `order.created.v1`) |
-| **Notifications** | Consumes `order.created.v1`, exposes the in-app notification (unchanged) | `notifications` | `GET /api/notifications?orderId=`, `GET /api/notifications/{id}` | RabbitMQ |
+| **Inventory** | Product records, stock, reservation and release | `products`, `reservations`, `reservation_items` | `GET /api/products[/{sku}]`, `GET /api/reservations/{orderId}`. Internal operations include `POST /api/reservations`, `POST /api/reservations/{orderId}/release`, and `PUT /api/products`. | Receives HTTP requests |
+| **Orders** | Order creation, checkout with contact and delivery details, order status, cancellation, event publication | `orders`, `order_items`, `order_delivery_details`, `outbox` | `POST /api/orders`, `POST /api/checkout`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` | Inventory (sync HTTP), RabbitMQ (`order.created.v1`, `order.cancelled.v1`) |
+| **Notifications** | Consumes `order.created.v1` and `order.cancelled.v1` and exposes in-app notifications | `notifications` | `GET /api/notifications?orderId=`, `GET /api/notifications/{id}` | RabbitMQ |
 | **web** (nginx) | Storefront pages, static assets (CSS, JS, product images), same-origin routing to the APIs | none (only the browser cart, see below) | pages, `/api/*` proxy | all three, via HTTP |
 
 ### What changed for the storefront iteration
@@ -217,9 +222,7 @@ order page shows the notification as soon as it has been processed.
   in the same transaction as the pending order. A `400` now carries a structured `fieldErrors` list in addition to the v0 `errors` strings.
   Contact details are **not** returned by `GET /api/orders/{id}` (no authentication exists; order URLs are shareable)
   and are **not** in `order.created.v1`. Both points are covered by tests.
-- **Notifications** is unchanged. The order page reads its existing `GET /api/notifications?orderId=` API.
-- **Unchanged contracts:** `POST /api/orders`, `GET /api/orders/{id}`, the `order.created.v1` schema, the routing
-  and the broker topology. OpenAPI versions moved to 1.1.0 (additive changes only).
+- The order page reads `GET /api/notifications?orderId=` for in-app notifications.
 
 ### Data ownership rules (unchanged)
 
@@ -261,11 +264,11 @@ order page shows the notification as soon as it has been processed.
 Other problem types: `invalid-order` (400, with `errors` and `fieldErrors`), `unknown-product` (422),
 `inventory-unavailable` (503), `not-found` (404), and `forbidden` (403, from the gateway for internal operations).
 
-### Event contract (unchanged)
+### Event contracts
 
-`order.created` **v1** goes to topic exchange `orders.events` with routing key `order.created.v1`. The version appears in the
-routing-key suffix, the AMQP `type` property and `event-version` header, and the payload's `eventVersion`. See
-[`contracts/events/README.md`](contracts/events/README.md).
+Orders publishes creation and cancellation to the `orders.events` topic exchange with routing keys `order.created.v1`
+and `order.cancelled.v1`. The routing key, AMQP properties, and JSON payload identify the version.
+See the [event contracts](contracts/events/README.md).
 
 ## 5. Web layer
 
@@ -302,13 +305,14 @@ each action, so they can be repeated against the same stack or a fresh one. A fa
 assertion is labelled. Reports go to `system-tests/target/surefire-reports/`. Browser tests also save one screenshot
 per test in `system-tests/target/test-artifacts/`.
 
-**Smoke suite** (`@Tag("smoke")`, 21 checks):
+**Smoke suite** (`@Tag("smoke")`, 23 checks):
 
 | Test | Covers |
 |---|---|
 | `OrderFlowSmokeTest` (4) | v0 `POST /api/orders`: confirmed multi-item order with exact stock deltas, reservation and notification; insufficient stock → `409`, no partial reservation, no notification (checked with a sentinel order, not a sleep); persistence across `docker compose restart` of the three services; `400`/`422`/`404`/`403` |
 | `StorefrontApiSmokeTest` (5) | catalog fields and served images for every product; `POST /api/checkout` → `201`, delivery details present in the Orders database (queried as `orders_svc`) and absent from `GET /api/orders/{id}`; checkout validation → `400` with the six expected `fieldErrors` and unchanged stock; checkout insufficient stock → `409`, no reservation, `REJECTED`; storefront page URLs |
 | `OrderCreatedEventContractTest` (3) | a **separate** exclusive queue bound to `orders.events`/`order.created.v1`; the actually published payload validates against the v1 schema; AMQP properties; checkout events contain **no** contact or address data; checked-in example is valid |
+| `OrderCancellationSmokeTest` (2) | stock restoration, concurrent and repeated cancellation, published event and AMQP properties, both notifications, and `404`/`409` responses |
 | `DataOwnershipSmokeTest` (9) | each service role can connect only to its own database |
 
 **Browser journeys** (`@Tag("browser")`, Playwright, headless Chromium, bounded auto-retrying assertions):
@@ -362,14 +366,15 @@ PostgreSQL is not published on the host. Use `docker compose exec postgres psql 
 
 ## 9. Known limitations (deliberate; later tasks)
 
-- **No cancellation, reservation expiry or release, payment or shipping.** Reservations are never released.
+- Reservations have no automatic expiry. Payment and shipping are outside the demo.
 - **No compensation or reconciliation.** If Inventory reserves but its response is lost, or Orders crashes between
   the reservation and the confirmation, the order stays `FAILED`/`PENDING` while the reservation exists.
+  If a cancellation is interrupted after Inventory commits, retrying the same cancellation completes it.
 - **No event evolution yet.** Checkout details are deliberately not in `order.created.v1`.
 - No prices or totals. The catalog shows availability only, which is all this study needs.
-- No authentication. Anyone with an order URL can see that order's items and status (no contact details).
+- Anyone with an order URL can see its items and status and cancel it while confirmed. Order responses omit contact details.
 - The cart is per browser (`localStorage`). There is no server-side cart.
-- Single instance per service. The DLQ `notifications.order-created.v1.dlq` is not monitored.
+- Single instance per service. The Notifications dead-letter queues are unmonitored.
 - Demo-data loading resets *available* stock but keeps historical reservations.
 
 ## 10. Repository layout
@@ -378,8 +383,8 @@ PostgreSQL is not published on the host. Use `docker compose exec postgres psql 
 compose.yaml                 stack definition (build, health checks, volumes, demo-data tool)
 pom.xml, mvnw, .mvn/         aggregator (not a parent) + Maven Wrapper (Maven 3.9.12)
 orders/ inventory/ notifications/   one Spring Boot service each: pom.xml, Dockerfile, src/
-contracts/openapi/           HTTP contracts (OpenAPI 3.1; Orders and Inventory 1.1.0)
-contracts/events/            order.created v1 JSON Schema, example payload, routing & versioning
+contracts/openapi/           HTTP contracts (OpenAPI 3.1)
+contracts/events/            Order creation and cancellation schemas, example payloads, routing & versioning
 infra/postgres/init/         per-service databases, roles, privileges
 infra/rabbitmq/              broker config, topology, users, permissions
 web/nginx.conf               page routes, API routing, method restrictions

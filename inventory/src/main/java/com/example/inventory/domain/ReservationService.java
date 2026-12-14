@@ -40,6 +40,9 @@ public class ReservationService {
     public Result reserve(UUID orderId, List<Reservation.Line> lines) {
         Optional<Reservation> existing = find(orderId);
         if (existing.isPresent()) {
+            if ("RELEASED".equals(existing.get().status())) {
+                throw new ReservationConflictException("The reservation for order " + orderId + " was already released");
+            }
             if (!sameLines(existing.get().items(), lines)) {
                 throw new ReservationConflictException(orderId);
             }
@@ -89,17 +92,42 @@ public class ReservationService {
         return new Result(find(orderId).orElseThrow(), true);
     }
 
-    public Optional<Reservation> find(UUID orderId) {
-        List<Reservation.Line> lines = jdbc
-                .sql("SELECT sku, quantity FROM reservation_items WHERE order_id = ? ORDER BY sku")
+    /** Returns false for an unknown order ID. Only the first release restores stock. */
+    @Transactional
+    public boolean release(UUID orderId) {
+        int updated = jdbc.sql("UPDATE reservations SET status = 'RELEASED' WHERE order_id = ? AND status = 'RESERVED'")
                 .param(orderId)
-                .query((rs, n) -> new Reservation.Line(rs.getString("sku"), rs.getInt("quantity")))
-                .list();
+                .update();
+        if (updated == 0) {
+            return jdbc.sql("SELECT EXISTS (SELECT 1 FROM reservations WHERE order_id = ?)")
+                    .param(orderId)
+                    .query(Boolean.class)
+                    .single();
+        }
+
+        // Use the original quantities and lock products in SKU order, as reserve does.
+        for (Reservation.Line line : findLines(orderId)) {
+            jdbc.sql("UPDATE products SET available = available + ?, updated_at = now() WHERE sku = ?")
+                    .params(line.quantity(), line.sku())
+                    .update();
+        }
+        return true;
+    }
+
+    public Optional<Reservation> find(UUID orderId) {
+        List<Reservation.Line> lines = findLines(orderId);
         return jdbc.sql("SELECT order_id, status, created_at FROM reservations WHERE order_id = ?")
                 .param(orderId)
                 .query((rs, n) -> new Reservation(rs.getObject("order_id", UUID.class), rs.getString("status"),
                         rs.getTimestamp("created_at").toInstant(), lines))
                 .optional();
+    }
+
+    private List<Reservation.Line> findLines(UUID orderId) {
+        return jdbc.sql("SELECT sku, quantity FROM reservation_items WHERE order_id = ? ORDER BY sku")
+                .param(orderId)
+                .query((rs, n) -> new Reservation.Line(rs.getString("sku"), rs.getInt("quantity")))
+                .list();
     }
 
     private static boolean sameLines(List<Reservation.Line> a, List<Reservation.Line> b) {
@@ -140,7 +168,11 @@ public class ReservationService {
 
     public static class ReservationConflictException extends RuntimeException {
         public ReservationConflictException(UUID orderId) {
-            super("A different reservation already exists for order " + orderId);
+            this("A different reservation already exists for order " + orderId);
+        }
+
+        private ReservationConflictException(String message) {
+            super(message);
         }
     }
 }

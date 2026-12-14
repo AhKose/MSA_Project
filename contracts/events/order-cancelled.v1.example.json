@@ -1,0 +1,15 @@
+{
+  "eventId": "71ea4d8a-d055-4e28-834e-6a64b120fa26",
+  "eventType": "order.cancelled",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-01T10:00:00Z",
+  "producer": "orders",
+  "data": {
+    "orderId": "a15315a7-fa2b-4072-83c9-5935d82a2677",
+    "status": "CANCELLED",
+    "items": [
+      { "sku": "KB-001", "quantity": 2 },
+      { "sku": "MS-002", "quantity": 1 }
+    ]
+  }
+}

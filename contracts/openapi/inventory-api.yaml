@@ -1,15 +1,15 @@
 openapi: 3.1.0
 info:
   title: Inventory API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owned by the Inventory service. Holds product records (catalog content and stock) and order reservations.
     Version 1.1.0 adds the optional catalog fields description, imageUrl and imageAlt (additive).
     Reservations are all-or-nothing per order and idempotent per orderId.
 
     Exposure: the web gateway (http://localhost:8080) forwards only GET requests.
-    `PUT /api/products` (stock administration / demo data) and `POST /api/reservations`
-    (called by Orders) are reachable only inside the Compose network at http://inventory:8080.
+    Stock administration, reservation creation, and reservation release are reachable only inside
+    the Compose network at http://inventory:8080.
 servers:
   - url: http://inventory:8080
     description: Inside the Compose network
@@ -76,7 +76,7 @@ paths:
       summary: Reserve all items of an order atomically (internal; called by Orders)
       description: |
         Either every line is reserved and available stock is decremented, or nothing changes.
-        Repeating the call with the same orderId and the same items returns the existing reservation (200).
+        Repeating the call with the same orderId and the same items returns the active reservation (200).
       requestBody:
         required: true
         content:
@@ -101,10 +101,13 @@ paths:
         '409':
           description: |
             `urn:msa-v0:problem:insufficient-stock`: at least one line exceeds available stock; nothing reserved.
-            `urn:msa-v0:problem:reservation-conflict`: a different reservation exists for this orderId.
+            `urn:msa-v0:problem:reservation-conflict`: a different or already released reservation exists for this orderId.
           content:
             application/problem+json:
-              schema: { $ref: '#/components/schemas/InsufficientStockProblem' }
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/InsufficientStockProblem'
+                  - $ref: '#/components/schemas/Problem'
         '422':
           description: '`urn:msa-v0:problem:unknown-product`: at least one SKU does not exist; nothing reserved.'
           content:
@@ -126,6 +129,26 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+  /api/reservations/{orderId}/release:
+    post:
+      operationId: releaseReservation
+      summary: Release the entire reservation for an order (internal, called by Orders)
+      description: |
+        Send this request without a body. Inventory atomically restores available stock for the original
+        items and quantities and marks the reservation RELEASED. Released reservations remain readable
+        and their quantities no longer count as reserved. Repeating the release succeeds without changing stock.
+      servers:
+        - url: http://inventory:8080
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204':
+          description: Reservation released, including on repeat requests.
+        '404':
+          description: No reservation exists for this order.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 components:
   schemas:
     Product:
@@ -138,7 +161,7 @@ components:
         imageUrl: { type: [string, 'null'], description: 'Path of the product image served by the web layer, e.g. /images/products/kb-001.svg.' }
         imageAlt: { type: [string, 'null'], description: Alternative text for the image. }
         available: { type: integer, minimum: 0, description: Units that can still be reserved. }
-        reserved: { type: integer, minimum: 0, description: Units held by existing reservations. }
+        reserved: { type: integer, minimum: 0, description: Units held by active reservations. }
     StockLevel:
       type: object
       required: [sku, name, available]
@@ -169,7 +192,7 @@ components:
       required: [orderId, status, createdAt, items]
       properties:
         orderId: { type: string, format: uuid }
-        status: { const: RESERVED }
+        status: { type: string, enum: [RESERVED, RELEASED] }
         createdAt: { type: string, format: date-time }
         items:
           type: array

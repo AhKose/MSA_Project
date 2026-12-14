@@ -63,6 +63,20 @@ public class InventoryClient {
         }
     }
 
+    public void release(UUID orderId) {
+        try {
+            http.post().uri("/api/reservations/{orderId}/release", orderId).exchange((request, response) -> {
+                if (!response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)) {
+                    throw new InventoryUnavailableException(
+                            "Inventory release answered " + response.getStatusCode().value(), null);
+                }
+                return null;
+            });
+        } catch (RestClientException e) {
+            throw new InventoryUnavailableException("Inventory release could not be reached: " + e.getMessage(), e);
+        }
+    }
+
     record ReservationRequest(UUID orderId, List<ReservationItem> items) {
     }
 

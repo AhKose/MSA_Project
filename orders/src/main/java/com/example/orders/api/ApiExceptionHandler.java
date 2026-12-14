@@ -15,6 +15,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.example.orders.domain.OrderService;
+import com.example.orders.inventory.InventoryUnavailableException;
 
 /** Maps failures to RFC 9457 problem details, as documented in contracts/openapi/orders-api.yaml. */
 @RestControllerAdvice
@@ -80,6 +81,23 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
         p.setType(NOT_FOUND);
         p.setTitle("Not found");
+        return p;
+    }
+
+    @ExceptionHandler(OrderService.OrderNotConfirmedException.class)
+    ProblemDetail orderNotConfirmed(OrderService.OrderNotConfirmedException e) {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        p.setType(URI.create("urn:msa-v0:problem:order-not-confirmed"));
+        p.setTitle("Order was never confirmed");
+        return p;
+    }
+
+    @ExceptionHandler(InventoryUnavailableException.class)
+    ProblemDetail releaseUnavailable() {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Inventory could not confirm the stock release. Retry cancellation for the same order.");
+        p.setType(INVENTORY_UNAVAILABLE);
+        p.setTitle("Inventory unavailable");
         return p;
     }
 

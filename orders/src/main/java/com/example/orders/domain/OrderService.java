@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.example.orders.inventory.InventoryClient;
 import com.example.orders.inventory.InventoryUnavailableException;
 import com.example.orders.inventory.ReservationOutcome;
+import com.example.orders.outbox.OrderCancelledEventV1;
 import com.example.orders.outbox.OrderCreatedEventV1;
 import com.example.orders.outbox.OutboxRepository;
 
@@ -102,6 +104,39 @@ public class OrderService {
         });
     }
 
+    public Optional<Order> cancel(UUID orderId) {
+        return tx.execute(status -> orders.findByIdForUpdate(orderId).map(this::cancelConfirmedOrder));
+    }
+
+    private Order cancelConfirmedOrder(Order order) {
+        if (order.status() == OrderStatus.CANCELLED) {
+            return order;
+        }
+        if (order.status() != OrderStatus.CONFIRMED) {
+            throw new OrderNotConfirmedException(order.id(), order.status());
+        }
+
+        // The order lock serializes cancellation requests. If this transaction fails after Inventory
+        // commits, a retry can safely release the same reservation again before committing here.
+        try {
+            inventory.release(order.id());
+        } catch (InventoryUnavailableException e) {
+            log.warn("Cancellation of order {} could not verify stock release: {}", order.id(), e.getMessage());
+            throw e;
+        }
+
+        Instant cancelledAt = now();
+        orders.updateStatus(order.id(), OrderStatus.CANCELLED, null, cancelledAt);
+        Order cancelled = new Order(order.id(), OrderStatus.CANCELLED, null, order.createdAt(), cancelledAt, order.items());
+        UUID eventId = UUID.randomUUID();
+        var event = OrderCancelledEventV1.from(eventId, cancelled);
+        outbox.insert(new OutboxRepository.OutboxMessage(eventId, order.id(), OrderCancelledEventV1.EVENT_TYPE,
+                OrderCancelledEventV1.EVENT_VERSION, OrderCancelledEventV1.ROUTING_KEY,
+                json.writeValueAsString(event), cancelledAt));
+        log.info("Order {} cancelled", order.id());
+        return cancelled;
+    }
+
     private static void rejectDuplicateSkus(List<Order.OrderLine> lines) {
         Set<String> seen = new HashSet<>();
         for (Order.OrderLine line : lines) {
@@ -170,6 +205,12 @@ public class OrderService {
     public static class InvalidOrderException extends RuntimeException {
         public InvalidOrderException(String message) {
             super(message);
+        }
+    }
+
+    public static class OrderNotConfirmedException extends RuntimeException {
+        public OrderNotConfirmedException(UUID orderId, OrderStatus status) {
+            super("Order " + orderId + " cannot be cancelled with status " + status);
         }
     }
 }

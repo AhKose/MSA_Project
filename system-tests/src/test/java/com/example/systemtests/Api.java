@@ -47,6 +47,11 @@ final class Api {
         }
     }
 
+    static Response post(String path) {
+        return send(HttpRequest.newBuilder(URI.create(Env.BASE_URL + path))
+                .POST(HttpRequest.BodyPublishers.noBody()));
+    }
+
     private static Response send(HttpRequest.Builder builder) {
         HttpRequest request = builder.header("Accept", "application/json, application/problem+json")
                 .timeout(Duration.ofSeconds(15)).build();

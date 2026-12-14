@@ -43,4 +43,11 @@ public class OrderController {
                 .map(OrderDtos.OrderResponse::from)
                 .orElseThrow(() -> new ApiExceptionHandler.NotFoundException("Order " + orderId + " not found"));
     }
+
+    @PostMapping("/{orderId}/cancel")
+    public OrderDtos.OrderResponse cancel(@PathVariable UUID orderId) {
+        return service.cancel(orderId)
+                .map(OrderDtos.OrderResponse::from)
+                .orElseThrow(() -> new ApiExceptionHandler.NotFoundException("Order " + orderId + " not found"));
+    }
 }

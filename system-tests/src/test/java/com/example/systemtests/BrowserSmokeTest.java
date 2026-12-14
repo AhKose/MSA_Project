@@ -20,6 +20,7 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Response;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
+import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -88,6 +89,27 @@ class BrowserSmokeTest {
     }
 
     // ---- journeys ----------------------------------------------------------------------------------------------
+
+    @Test
+    void cancelsConfirmedOrderAndShowsCancellationNotification() {
+        Api.Response order = Api.createOrder(Map.of("KB-001", 1, "MS-002", 2));
+        assertThat(order.status()).isEqualTo(201);
+        String orderId = order.body().get("orderId").asText();
+        page.navigate(Env.BASE_URL + "/orders/" + orderId);
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Cancel order")).click();
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("cancel-order")).isHidden();
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CANCELLED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-order-id")).hasText(orderId);
+
+        page.reload();
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED");
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CANCELLED");
+    }
 
     @Test
     @DisplayName("product detail page: add an item; the cart survives navigation and refresh")

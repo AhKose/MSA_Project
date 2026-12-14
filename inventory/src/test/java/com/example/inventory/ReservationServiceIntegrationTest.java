@@ -92,6 +92,29 @@ class ReservationServiceIntegrationTest {
     }
 
     @Test
+    void releaseRestoresOnlyTheOriginalReservationOnce() {
+        UUID orderId = UUID.randomUUID();
+        UUID otherOrderId = UUID.randomUUID();
+        var lines = List.of(new Reservation.Line("A", 3), new Reservation.Line("B", 2));
+        reservations.reserve(orderId, lines);
+        reservations.reserve(otherOrderId, List.of(new Reservation.Line("A", 4)));
+
+        assertThat(reservations.release(orderId)).isTrue();
+        assertThat(reservations.release(orderId)).isTrue();
+        assertThat(reservations.release(UUID.randomUUID())).isFalse();
+        assertThat(reservations.find(orderId)).get().satisfies(reservation -> {
+            assertThat(reservation.status()).isEqualTo("RELEASED");
+            assertThat(reservation.items()).isEqualTo(lines);
+        });
+        assertThat(reservations.find(otherOrderId)).get().extracting(Reservation::status).isEqualTo("RESERVED");
+        assertThatThrownBy(() -> reservations.reserve(orderId, lines))
+                .isInstanceOf(ReservationService.ReservationConflictException.class);
+        assertThat(available()).containsEntry("A", 6).containsEntry("B", 2);
+        assertThat(products.findBySku("A")).get().extracting(Product::reserved).isEqualTo(4);
+        assertThat(products.findBySku("B")).get().extracting(Product::reserved).isEqualTo(0);
+    }
+
+    @Test
     void catalogFieldsSurviveStockOnlyUpdates() {
         products.upsert(List.of(new ProductRepository.StockLevel("A", "Product A", 10, "A fine product",
                 "/images/products/a.svg", "Drawing of product A")));

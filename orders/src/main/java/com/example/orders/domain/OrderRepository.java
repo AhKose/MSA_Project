@@ -49,12 +49,21 @@ public class OrderRepository {
     }
 
     public Optional<Order> findById(UUID id) {
+        return findById(id, false);
+    }
+
+    public Optional<Order> findByIdForUpdate(UUID id) {
+        return findById(id, true);
+    }
+
+    private Optional<Order> findById(UUID id, boolean lock) {
         List<Order.OrderLine> lines = jdbc
                 .sql("SELECT sku, quantity FROM order_items WHERE order_id = ? ORDER BY sku")
                 .param(id)
                 .query((rs, n) -> new Order.OrderLine(rs.getString("sku"), rs.getInt("quantity")))
                 .list();
-        return jdbc.sql("SELECT id, status, rejection_reason, created_at, updated_at FROM orders WHERE id = ?")
+        return jdbc.sql("SELECT id, status, rejection_reason, created_at, updated_at FROM orders WHERE id = ?"
+                        + (lock ? " FOR UPDATE" : ""))
                 .param(id)
                 .query((rs, n) -> new Order(
                         rs.getObject("id", UUID.class),

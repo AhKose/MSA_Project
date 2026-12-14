@@ -18,9 +18,15 @@ const pending = $('notification-pending');
 const card = $('notification');
 const timeout = $('notification-timeout');
 const none = $('notification-none');
+const cancelButton = $('cancel-order');
+const cancelError = $('cancel-order-error');
+
+let products = new Map();
+let notificationType;
 
 const STATUS = {
   CONFIRMED: { title: 'Order confirmed', tone: 'ok' },
+  CANCELLED: { title: 'Order cancelled', tone: 'info' },
   PENDING: { title: 'Order in progress', tone: 'warn' },
   REJECTED: { title: 'Order not placed', tone: 'err' },
   FAILED: { title: 'Order failed', tone: 'err' },
@@ -31,7 +37,7 @@ async function productsBySku() {
   return res.ok ? new Map(res.body.map((p) => [p.sku, p])) : new Map();
 }
 
-function renderOrder(order, products) {
+function renderOrder(order) {
   const s = STATUS[order.status] || { title: 'Order', tone: 'info' };
   setTitle(`${s.title} ${order.orderId.slice(0, 8)}`);
   $('order-title').textContent = s.title;
@@ -40,6 +46,7 @@ function renderOrder(order, products) {
   const status = $('order-status');
   status.textContent = order.status;
   status.className = `badge badge-${s.tone}`;
+  $('cancel-order-action').hidden = order.status !== 'CONFIRMED';
   $('order-items').replaceChildren(...order.items.map((i) => {
     const p = products.get(i.sku);
     return h('li', { dataset: { testid: `order-item-${i.sku}` } },
@@ -67,13 +74,18 @@ function showNotification(n) {
 let polling = 0;
 async function pollNotification() {
   const mine = ++polling;
+  const type = notificationType;
+  $('notification-pending-message').textContent = type === 'ORDER_CANCELLED'
+    ? 'Waiting for your cancellation notification.'
+    : 'Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.';
   showOnly(pending, pending, card, timeout, none);
   for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
     const res = await api.notificationsForOrder(orderId);
     if (mine !== polling) return;
     // Non-OK answers (e.g. 502 while Notifications restarts) keep the pending state and retry.
-    if (res.ok && Array.isArray(res.body) && res.body.length > 0) {
-      showNotification(res.body[0]);
+    const notification = res.ok && Array.isArray(res.body) && res.body.find((n) => n.type === type);
+    if (notification) {
+      showNotification(notification);
       return;
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
@@ -87,7 +99,7 @@ async function load() {
     showOnly(notFound, loading, notFound, error, content);
     return;
   }
-  const [res, products] = await Promise.all([api.getOrder(orderId), productsBySku()]);
+  const [res, catalog] = await Promise.all([api.getOrder(orderId), productsBySku()]);
   if (res.status === 404 || res.status === 400) {
     setTitle('Order not found');
     showOnly(notFound, loading, notFound, error, content);
@@ -97,8 +109,13 @@ async function load() {
     showOnly(error, loading, notFound, error, content);
     return;
   }
-  renderOrder(res.body, products);
+  products = catalog;
+  renderOrder(res.body);
   if (res.body.status === 'CONFIRMED') {
+    notificationType = 'ORDER_CONFIRMED';
+    pollNotification();
+  } else if (res.body.status === 'CANCELLED') {
+    notificationType = 'ORDER_CANCELLED';
     pollNotification();
   } else {
     none.textContent = res.body.status === 'PENDING'
@@ -107,6 +124,25 @@ async function load() {
     showOnly(none, pending, card, timeout, none);
   }
 }
+
+cancelButton.addEventListener('click', async () => {
+  cancelButton.disabled = true;
+  cancelError.hidden = true;
+  try {
+    const res = await api.cancelOrder(orderId);
+    if (!res.ok) {
+      throw new Error('Cancellation request failed');
+    }
+    renderOrder(res.body);
+    notificationType = 'ORDER_CANCELLED';
+    pollNotification();
+  } catch {
+    cancelError.textContent = 'The store could not confirm cancellation. Please try again.';
+    cancelError.hidden = false;
+  } finally {
+    cancelButton.disabled = false;
+  }
+});
 
 $('notification-retry').addEventListener('click', pollNotification);
 $('order-retry').addEventListener('click', load);

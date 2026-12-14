@@ -77,6 +77,14 @@ public class InventoryController {
                         "No reservation exists for order " + orderId));
     }
 
+    @PostMapping("/api/reservations/{orderId}/release")
+    public ResponseEntity<Void> releaseReservation(@PathVariable UUID orderId) {
+        if (!reservations.release(orderId)) {
+            throw new ApiExceptionHandler.NotFoundException("No reservation exists for order " + orderId);
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     public record StockLevelDto(
             @NotBlank @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9._-]+") String sku,
             @NotBlank @Size(max = 200) String name,
