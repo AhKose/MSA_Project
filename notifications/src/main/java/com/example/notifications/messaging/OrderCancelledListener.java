@@ -55,7 +55,7 @@ public class OrderCancelledListener {
         boolean inserted = notifications.insertIfAbsent(new Notification(
                 UUID.randomUUID(), orderId, event.eventId(), "ORDER_CANCELLED", "IN_APP",
                 "Order %s cancelled. Reserved stock was released.".formatted(orderId),
-                event.occurredAt(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
+                event.occurredAt(), Instant.now().truncatedTo(ChronoUnit.MICROS), null));
         if (inserted) {
             log.info("Stored cancellation notification for order {} (eventId={})", orderId, event.eventId());
         } else {

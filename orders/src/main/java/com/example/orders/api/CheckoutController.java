@@ -14,14 +14,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 import com.example.orders.domain.DeliveryDetails;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.Order;
 import com.example.orders.domain.OrderService;
 
 /**
  * Storefront checkout: the existing order creation (same {@link OrderService#create} workflow, same reservation,
- * same order.created.v1 event) plus validated contact and delivery details that stay in Orders.
+ * same confirmation events) plus validated contact and delivery details that stay in Orders.
  */
 @RestController
 public class CheckoutController {
@@ -36,7 +38,7 @@ public class CheckoutController {
     public ResponseEntity<OrderDtos.OrderResponse> checkout(@Valid @RequestBody CheckoutRequest request) {
         Order order = service.create(
                 request.items().stream().map(i -> new Order.OrderLine(i.sku().trim(), i.quantity())).toList(),
-                request.toDeliveryDetails());
+                request.toDeliveryDetails(), request.selectedDeliveryOption());
         return ResponseEntity.created(URI.create("/api/orders/" + order.id()))
                 .body(OrderDtos.OrderResponse.from(order));
     }
@@ -44,7 +46,19 @@ public class CheckoutController {
     public record CheckoutRequest(
             @NotEmpty @Size(max = 20) List<OrderDtos.@Valid @NotNull OrderItem> items,
             @NotNull @Valid Customer customer,
-            @NotNull @Valid DeliveryAddress deliveryAddress) {
+            @NotNull @Valid DeliveryAddress deliveryAddress,
+            JsonNode deliveryOption) {
+
+        DeliveryOption selectedDeliveryOption() {
+            if (deliveryOption == null) {
+                return DeliveryOption.STANDARD;
+            }
+            String value = deliveryOption.isTextual() ? deliveryOption.stringValue() : "";
+            if ("STANDARD".equals(value) || "EXPRESS".equals(value)) {
+                return DeliveryOption.valueOf(value);
+            }
+            throw new OrderService.InvalidOrderException("deliveryOption must be STANDARD or EXPRESS.");
+        }
 
         DeliveryDetails toDeliveryDetails() {
             String line2 = deliveryAddress.line2() == null || deliveryAddress.line2().isBlank()

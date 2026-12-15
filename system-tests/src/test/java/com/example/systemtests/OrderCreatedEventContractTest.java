@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -131,11 +132,54 @@ class OrderCreatedEventContractTest {
         Api.awaitNotification(UUID.fromString(orderId));
     }
 
+    @Test
+    void bothPublishedVersionsShareTheOrderAndV2CarriesTheSelectedOption() throws Exception {
+        Compose.loadDemoData();
+        String v2Queue = queue + ".v2";
+        channel.queueDeclare(v2Queue, false, true, true, Map.of());
+        channel.queueBind(v2Queue, EXCHANGE, "order.created.v2");
+        var v2Schema = schema("order-created.v2.schema.json");
+        assertThat(v2Schema.validate(Api.JSON.readTree(
+                Env.CONTRACTS_DIR.resolve("events/order-created.v2.example.json").toFile()))).isEmpty();
+
+        for (String option : List.of("STANDARD", "EXPRESS")) {
+            var checkout = Api.checkoutBody(Map.of("KB-001", 1), Api.Contact.unique());
+            checkout.put("deliveryOption", option);
+            Api.Response created = Api.post("/api/checkout", checkout);
+            assertThat(created.status()).as("checkout with %s, response=%s", option, created.raw()).isEqualTo(201);
+            String orderId = created.body().get("orderId").asText();
+            assertThat(Api.get("/api/orders/" + orderId).body().path("deliveryOption").asText()).isEqualTo(option);
+            GetResponse v1 = awaitEventFor(orderId);
+            GetResponse v2 = awaitEventFor(orderId, v2Queue);
+            JsonNode v1Payload = Api.JSON.readTree(v1.getBody());
+            JsonNode v2Payload = Api.JSON.readTree(v2.getBody());
+            assertThat(validate(v1Payload)).isEmpty();
+            assertThat(v2Schema.validate(v2Payload)).isEmpty();
+            String v2Id = v2Payload.get("eventId").asText();
+            assertThat(v2Id).isNotEqualTo(v1Payload.get("eventId").asText());
+            assertThat(v2Payload.get("occurredAt")).isEqualTo(v1Payload.get("occurredAt"));
+            var data = (com.fasterxml.jackson.databind.node.ObjectNode) v2Payload.get("data");
+            assertThat(data.remove("deliveryOption").asText()).isEqualTo(option);
+            assertThat(data).isEqualTo(v1Payload.get("data"));
+            assertThat(v2.getEnvelope().getExchange()).isEqualTo(EXCHANGE);
+            assertThat(v2.getEnvelope().getRoutingKey()).isEqualTo("order.created.v2");
+            assertThat(v2.getProps().getContentType()).isEqualTo("application/json");
+            assertThat(v2.getProps().getMessageId()).isEqualTo(v2Id);
+            assertThat(v2.getProps().getType()).isEqualTo("order.created.v2");
+            assertThat(v2.getProps().getHeaders().get("event-type").toString()).isEqualTo("order.created");
+            assertThat(v2.getProps().getHeaders().get("event-version")).isEqualTo(2);
+        }
+    }
+
     private GetResponse awaitEventFor(String orderId) {
-        return Await.until("order.created.v1 for order " + orderId + " on test queue " + queue, () -> {
+        return awaitEventFor(orderId, queue);
+    }
+
+    private GetResponse awaitEventFor(String orderId, String observedQueue) {
+        return Await.until("confirmation for order " + orderId + " on test queue " + observedQueue, () -> {
             try {
                 GetResponse r;
-                while ((r = channel.basicGet(queue, true)) != null) {
+                while ((r = channel.basicGet(observedQueue, true)) != null) {
                     if (orderId.equals(Api.JSON.readTree(r.getBody()).path("data").path("orderId").asText())) {
                         return r;
                     }
@@ -148,10 +192,14 @@ class OrderCreatedEventContractTest {
     }
 
     private static Set<String> validate(JsonNode payload) throws IOException {
+        return schema("order-created.v1.schema.json").validate(payload).stream()
+                .map(ValidationMessage::getMessage).collect(Collectors.toSet());
+    }
+
+    private static JsonSchema schema(String filename) throws IOException {
         JsonNode schemaNode = Api.JSON.readTree(
-                Files.readString(Env.CONTRACTS_DIR.resolve("events/order-created.v1.schema.json")));
+                Files.readString(Env.CONTRACTS_DIR.resolve("events/" + filename)));
         SchemaValidatorsConfig config = SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build();
-        JsonSchema schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(schemaNode, config);
-        return schema.validate(payload).stream().map(ValidationMessage::getMessage).collect(Collectors.toSet());
+        return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(schemaNode, config);
     }
 }

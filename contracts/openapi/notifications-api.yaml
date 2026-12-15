@@ -1,13 +1,12 @@
 openapi: 3.1.0
 info:
   title: Notifications API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owned by the Notifications service. Records are created asynchronously from
-    `order.created.v1` and `order.cancelled.v1` events (see contracts/events). They are read-only over HTTP.
-    A confirmed order has one ORDER_CONFIRMED notification after its event is processed. Cancellation
-    adds one ORDER_CANCELLED notification and keeps the confirmation available. Deliveries with an
-    event ID that has already been processed are ignored.
+    `order.created.v1`, `order.created.v2`, and `order.cancelled.v1` events. They are read-only over HTTP.
+    Either creation version can establish the order's single ORDER_CONFIRMED notification. When v2 arrives,
+    the same notification includes the delivery option. Cancellation adds one ORDER_CANCELLED record.
 servers:
   - url: http://localhost:8080
     description: Through the web gateway (Compose). Inside the Compose network the service is http://notifications:8080.
@@ -58,10 +57,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         orderId: { type: string, format: uuid }
-        eventId: { type: string, format: uuid, description: The eventId of the consumed Orders event. }
+        eventId: { type: string, format: uuid, description: The event ID that originally created this record. }
         type: { type: string, enum: [ORDER_CONFIRMED, ORDER_CANCELLED] }
         channel: { const: IN_APP }
         message: { type: string, example: 'Order 0b9e7d52-8c4f-4e1a-b7d3-5f2a6c9e1d84 confirmed: 2 item(s), 3 unit(s) reserved.' }
+        deliveryOption: { type: string, enum: [STANDARD, EXPRESS], description: Present on confirmations once v2 has been processed. }
         eventOccurredAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
     Problem:

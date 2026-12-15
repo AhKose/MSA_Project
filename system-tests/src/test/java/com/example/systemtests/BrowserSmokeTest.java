@@ -201,6 +201,7 @@ class BrowserSmokeTest {
         page.waitForURL(Env.BASE_URL + "/checkout");
         assertThat(page.getByTestId("checkout-line-KB-001")).containsText("× 2");
         assertThat(page.getByTestId("checkout-line-MS-002")).containsText("× 1");
+        assertThat(page.getByLabel("Delivery option")).hasValue("STANDARD");
 
         // Empty form: the browser does not validate (novalidate); Orders does, and the UI shows its field errors.
         Response invalid = page.waitForResponse(r -> r.url().endsWith("/api/checkout"),
@@ -216,6 +217,7 @@ class BrowserSmokeTest {
 
         Api.Contact contact = Api.Contact.unique();
         fillCheckout(contact);
+        page.getByLabel("Delivery option").selectOption("EXPRESS");
         page.getByTestId("place-order").click();
         page.waitForURL(ORDER_URL);
         String orderId = orderIdFromUrl();
@@ -223,6 +225,7 @@ class BrowserSmokeTest {
         assertThat(page.getByTestId("order-placed-banner")).isVisible();
         assertThat(page.getByTestId("order-id")).hasText(orderId);
         assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Express");
         assertThat(page.getByTestId("order-item-name-KB-001")).hasText("Mechanical keyboard");
         assertThat(page.getByTestId("order-item-qty-KB-001")).hasText("× 2");
         assertThat(page.getByTestId("order-item-qty-MS-002")).hasText("× 1");
@@ -230,6 +233,8 @@ class BrowserSmokeTest {
                 .hasText(orderId, new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
         assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
         assertThat(page.getByTestId("notification-message")).containsText(orderId);
+        assertThat(page.getByTestId("notification-message")).containsText("Express",
+                new LocatorAssertions.ContainsTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
         assertThat(page.getByTestId("notification-pending")).isHidden();
 
         // Cart cleared after the confirmed order.

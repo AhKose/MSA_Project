@@ -73,8 +73,21 @@ class StorefrontApiSmokeTest {
                 contact.name(), contact.email(), contact.line1(), contact.city(), contact.postalCode(), contact.country()));
 
         Api.Response order = Api.get("/api/orders/" + orderId);
+        assertThat(order.body().get("deliveryOption").asText()).isEqualTo("STANDARD");
         assertThat(order.raw()).as("GET /api/orders/{id} must not expose contact details")
                 .doesNotContain(contact.email(), contact.name(), contact.line1());
+    }
+
+    @Test
+    void checkoutRejectsInvalidDeliveryOptionsBeforeReservation() {
+        var body = Api.checkoutBody(Map.of("KB-001", 1), Api.Contact.unique());
+        var before = Api.stock();
+        for (Object invalid : new Object[]{"NEXT_DAY", "standard", " EXPRESS ", 1, null}) {
+            body.put("deliveryOption", invalid);
+            Api.Response response = Api.post("/api/checkout", body);
+            assertThat(response.status()).as("deliveryOption=%s, response=%s", invalid, response.raw()).isEqualTo(400);
+        }
+        assertThat(Api.stock()).isEqualTo(before);
     }
 
     @Test

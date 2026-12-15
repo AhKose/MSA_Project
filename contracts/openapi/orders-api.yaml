@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
   title: Orders API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Owned by the Orders service. Creates orders (v0 API and storefront checkout), exposes their status,
     and supports full cancellation of confirmed orders.
     Creating an order synchronously reserves all items in Inventory (all-or-nothing).
-    On success the order is CONFIRMED and the event `order.created.v1` is published
+    On success the order is CONFIRMED and `order.created.v1` and `order.created.v2` are published
     asynchronously (see contracts/events). Rejected orders are stored with status REJECTED
     for traceability, and no event is published for them. A successful cancellation releases stock in
     Inventory and queues `order.cancelled.v1` for asynchronous delivery.
@@ -18,6 +18,7 @@ paths:
     post:
       operationId: createOrder
       summary: Create an order and reserve its items
+      description: Orders created through this endpoint use STANDARD delivery.
       requestBody:
         required: true
         content:
@@ -74,10 +75,9 @@ paths:
       operationId: checkout
       summary: Storefront checkout - create an order with contact and delivery details
       description: |
-        Runs the same order creation workflow as `POST /api/orders` (same reservation in Inventory, same
-        statuses, same order.created.v1 event) and additionally validates and stores contact and delivery details.
-        These details are owned by Orders: they are not returned by `GET /api/orders/{orderId}`
-        and are not part of the order.created.v1 event.
+        Uses the same reservation workflow, statuses, and confirmation events as `POST /api/orders`.
+        Checkout validates and stores the contact and address in Orders. Only `deliveryOption` appears
+        in the order response and the v2 confirmation payload. Omit it to select STANDARD.
         Rejected attempts (409/422) are stored as REJECTED orders, like `POST /api/orders`.
       requestBody:
         required: true
@@ -89,6 +89,7 @@ paths:
                 - { sku: KB-001, quantity: 2 }
               customer: { name: Ada Lovelace, email: ada@example.com }
               deliveryAddress: { line1: 1 Analytical Way, line2: '', city: London, postalCode: NW1 6XE, country: United Kingdom }
+              deliveryOption: EXPRESS
       responses:
         '201':
           description: Order confirmed, all items reserved, details stored.
@@ -100,7 +101,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '400':
-          description: Invalid items or contact/delivery details. Nothing is stored. `fieldErrors` names each invalid field.
+          description: Invalid items, delivery option, contact or address. Validation runs before reservation. Contact and address errors include `fieldErrors`.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -232,10 +233,16 @@ components:
             city: { type: string, minLength: 1, maxLength: 100 }
             postalCode: { type: string, pattern: '^\s*[A-Za-z0-9][A-Za-z0-9 -]{1,11}\s*$' }
             country: { type: string, minLength: 1, maxLength: 100 }
+        deliveryOption:
+          $ref: '#/components/schemas/DeliveryOption'
+          default: STANDARD
+    DeliveryOption:
+      type: string
+      enum: [STANDARD, EXPRESS]
     Order:
       type: object
-      description: Contact and delivery details are deliberately not part of this representation.
-      required: [orderId, status, createdAt, updatedAt, items]
+      description: The order and its selected delivery option.
+      required: [orderId, status, createdAt, updatedAt, items, deliveryOption]
       properties:
         orderId: { type: string, format: uuid }
         status:
@@ -243,7 +250,7 @@ components:
           enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLATION_PENDING, CANCELLED]
           description: |
             PENDING   - stored, reservation in progress
-            CONFIRMED - all items reserved, order.created.v1 published (asynchronously)
+            CONFIRMED - all items reserved, order.created.v1 and order.created.v2 published asynchronously
             CANCELLATION_PENDING - cancellation accepted, waiting for Inventory to confirm stock release
             CANCELLED - all items released, order.cancelled.v1 published (asynchronously)
             REJECTED  - Inventory refused the reservation, nothing reserved
@@ -253,6 +260,7 @@ components:
           enum: [INSUFFICIENT_STOCK, UNKNOWN_PRODUCT, INVENTORY_UNAVAILABLE, null]
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        deliveryOption: { $ref: '#/components/schemas/DeliveryOption' }
         items:
           type: array
           items: { $ref: '#/components/schemas/OrderItem' }

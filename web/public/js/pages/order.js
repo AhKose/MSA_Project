@@ -4,6 +4,7 @@ import { renderLayout } from '../layout.js';
 import { h, showOnly, productImage, formatDateTime, setTitle } from '../ui.js';
 
 const POLL_INTERVAL_MS = 1000;
+const ENRICHMENT_POLL_INTERVAL_MS = 5000;
 const MAX_POLLS = 90; // bounded: ~90 s, then a "check again" button
 
 renderLayout(null);
@@ -44,6 +45,7 @@ function renderOrder(order) {
   $('order-title').textContent = s.title;
   $('order-id').textContent = order.orderId;
   $('order-created').textContent = formatDateTime(order.createdAt);
+  $('order-delivery-option').textContent = order.deliveryOption === 'EXPRESS' ? 'Express' : 'Standard';
   const status = $('order-status');
   status.textContent = order.status;
   status.className = `badge badge-${s.tone}`;
@@ -81,16 +83,22 @@ async function pollNotification() {
     ? 'Waiting for your cancellation notification.'
     : 'Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.';
   showOnly(pending, pending, card, timeout, none);
-  for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
+  let confirmationVisible = false;
+  for (let attempt = 0; mine === polling && (attempt < MAX_POLLS || confirmationVisible); attempt++) {
     const res = await api.notificationsForOrder(orderId);
     if (mine !== polling) return;
     // Non-OK answers (e.g. 502 while Notifications restarts) keep the pending state and retry.
     const notification = res.ok && Array.isArray(res.body) && res.body.find((n) => n.type === type);
-    if (notification) {
+    if (notification && (type !== 'ORDER_CONFIRMED' || notification.deliveryOption)) {
       showNotification(notification);
       return;
     }
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+    if (notification && !confirmationVisible) {
+      showNotification(notification);
+      confirmationVisible = true;
+    }
+    // Keep the v1 confirmation visible while waiting for its v2 enrichment.
+    await new Promise((r) => setTimeout(r, confirmationVisible ? ENRICHMENT_POLL_INTERVAL_MS : POLL_INTERVAL_MS));
   }
   if (mine === polling) {
     showOnly(timeout, pending, card, timeout, none);

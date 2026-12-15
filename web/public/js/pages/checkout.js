@@ -49,8 +49,9 @@ function clearErrors() {
   form.querySelectorAll('.field').forEach((f) => {
     f.classList.remove('invalid');
     f.querySelector('.error')?.remove();
-    f.querySelector('input').removeAttribute('aria-invalid');
-    f.querySelector('input').removeAttribute('aria-describedby');
+    const control = f.querySelector('input, select');
+    control.removeAttribute('aria-invalid');
+    control.removeAttribute('aria-describedby');
   });
 }
 
@@ -75,7 +76,7 @@ function showFieldErrors(problem) {
       continue;
     }
     if (field.classList.contains('invalid')) continue; // one message per field is enough
-    const input = field.querySelector('input');
+    const input = field.querySelector('input, select');
     const id = `${input.id}-error`;
     field.classList.add('invalid');
     input.setAttribute('aria-invalid', 'true');
@@ -114,6 +115,7 @@ form.addEventListener('submit', async (e) => {
   try {
     const res = await api.checkout({
       items,
+      deliveryOption: value('deliveryOption'),
       customer: { name: value('name'), email: value('email') },
       deliveryAddress: {
         line1: value('line1'), line2: value('line2'), city: value('city'),

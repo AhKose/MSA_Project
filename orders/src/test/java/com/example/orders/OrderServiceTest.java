@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.example.orders.domain.Order;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.OrderRepository;
 import com.example.orders.domain.OrderService;
 import com.example.orders.domain.OrderStatus;
@@ -59,18 +61,24 @@ class OrderServiceTest {
     }
 
     @Test
-    void confirmedOrderWritesOrderCreatedV1ToOutbox() {
+    void confirmedLegacyOrderWritesBothEventVersionsToOutbox() {
         when(inventory.reserve(any(), anyList())).thenReturn(new ReservationOutcome.Reserved());
         when(orders.findById(any())).thenAnswer(inv -> Optional.of(new Order(inv.getArgument(0), OrderStatus.CONFIRMED,
-                null, Instant.now(), Instant.now(), List.of(new Order.OrderLine("KB-001", 2)))));
+                null, Instant.now(), Instant.now(), List.of(new Order.OrderLine("KB-001", 2)), DeliveryOption.STANDARD)));
 
         Order order = service.create(List.of(new Order.OrderLine("KB-001", 2)));
 
         assertThat(order.status()).isEqualTo(OrderStatus.CONFIRMED);
         ArgumentCaptor<OutboxRepository.OutboxMessage> captor = ArgumentCaptor.forClass(OutboxRepository.OutboxMessage.class);
-        verify(outbox).insert(captor.capture());
-        assertThat(captor.getValue().routingKey()).isEqualTo("order.created.v1");
-        assertThat(captor.getValue().payload()).contains(order.id().toString());
+        verify(orders).insertPending(eq(order.id()), anyList(), isNull(), eq(DeliveryOption.STANDARD), any());
+        verify(outbox, times(2)).insert(captor.capture());
+        var events = captor.getAllValues();
+        assertThat(events).extracting(OutboxRepository.OutboxMessage::routingKey)
+                .containsExactly("order.created.v1", "order.created.v2");
+        assertThat(events).extracting(OutboxRepository.OutboxMessage::aggregateId).containsOnly(order.id());
+        assertThat(events).extracting(OutboxRepository.OutboxMessage::eventId).doesNotHaveDuplicates();
+        assertThat(events.get(0).payload()).doesNotContain("deliveryOption");
+        assertThat(events.get(1).payload()).contains("\"deliveryOption\":\"STANDARD\"");
     }
 
     @Test
@@ -101,9 +109,9 @@ class OrderServiceTest {
     void pendingCancellationIsRetriedByWorkerWhenInventoryDoesNotConfirmRelease() {
         UUID orderId = UUID.randomUUID();
         Order confirmed = new Order(orderId, OrderStatus.CONFIRMED, null, Instant.now(), Instant.now(),
-                List.of(new Order.OrderLine("KB-001", 2)));
+                List.of(new Order.OrderLine("KB-001", 2)), DeliveryOption.EXPRESS);
         Order pending = new Order(orderId, OrderStatus.CANCELLATION_PENDING, null, confirmed.createdAt(),
-                Instant.now(), confirmed.items());
+                Instant.now(), confirmed.items(), confirmed.deliveryOption());
         when(orders.findById(orderId)).thenReturn(Optional.of(confirmed), Optional.of(pending));
         when(orders.findByIdForUpdate(orderId)).thenReturn(Optional.of(confirmed), Optional.of(pending));
         when(orders.lockNextCancellation(any())).thenReturn(Optional.of(orderId));
@@ -128,7 +136,7 @@ class OrderServiceTest {
     void duplicateSkusAreRejectedBeforeAnythingIsStored() {
         assertThatThrownBy(() -> service.create(List.of(new Order.OrderLine("KB-001", 1), new Order.OrderLine("KB-001", 2))))
                 .isInstanceOf(OrderService.InvalidOrderException.class);
-        verify(orders, never()).insertPending(any(), anyList(), any(), any());
+        verify(orders, never()).insertPending(any(), anyList(), any(), any(), any());
         verify(orders, never()).updateStatus(any(), any(), isNull(), any());
     }
 }

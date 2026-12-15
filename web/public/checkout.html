@@ -58,11 +58,17 @@
                 <label for="country">Country</label>
                 <input id="country" name="country" autocomplete="country-name" data-testid="field-country">
               </div>
+              <div class="field full" data-field="deliveryOption">
+                <label for="delivery-option">Delivery option</label>
+                <select id="delivery-option" name="deliveryOption" data-testid="field-delivery-option">
+                  <option value="STANDARD" selected>Standard</option>
+                  <option value="EXPRESS">Express</option>
+                </select>
+              </div>
             </div>
           </fieldset>
           <button type="submit" class="btn btn-primary btn-block" data-testid="place-order">Place order</button>
-          <p class="muted" style="font-size:.88rem;margin-top:10px">Your details are validated and stored by the Orders service.
-            They are not shared with other services. No payment is taken in this demo.</p>
+          <p class="muted" style="font-size:.88rem;margin-top:10px">Orders stores your contact and address details. This demo has no payment step.</p>
         </form>
       </section>
       <aside class="card summary" aria-label="Order summary">
