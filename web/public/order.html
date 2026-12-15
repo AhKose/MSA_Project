@@ -36,9 +36,12 @@
               <dt>Placed</dt><dd data-testid="order-created"></dd>
             </dl>
           </div>
-          <span class="badge" data-testid="order-status"></span>
+          <span class="badge" data-testid="order-status" role="status"></span>
         </div>
         <ul class="order-items" data-testid="order-items" aria-label="Ordered items"></ul>
+        <p class="panel" data-testid="cancellation-pending" hidden>
+          We’ll finish cancelling your order as soon as Inventory is available. This page updates automatically.
+        </p>
         <div class="panel" data-testid="cancel-order-action" hidden>
           <button type="button" class="btn btn-secondary" data-testid="cancel-order">Cancel order</button>
           <p class="alert alert-error" data-testid="cancel-order-error" role="alert" hidden></p>

@@ -195,10 +195,12 @@ To see the pending state for longer, stop Notifications before checking out (`do
 start it again afterwards (`docker compose up -d --wait notifications`). The event waits in its durable queue, and the open
 order page shows the notification as soon as it has been processed.
 
-Use **Cancel order** on a confirmed order’s detail page to cancel all items. When Inventory has restored the stock, the page
-shows `CANCELLED` and waits for the `ORDER_CANCELLED` notification. Both confirmation and cancellation are available at
-`GET /api/notifications?orderId={orderId}`. API clients can send a bodyless `POST /api/orders/{orderId}/cancel` and repeat it
-for the same order ID. See the [Orders API](contracts/openapi/orders-api.yaml) and [event contract](contracts/events/README.md).
+Use **Cancel order** on a confirmed order’s detail page to cancel all items. The bodyless `POST /api/orders/{orderId}/cancel`
+returns `200` with `CANCELLED` when Inventory confirms release during the request. If Inventory is unavailable or its response
+is lost, the request returns `202` with `CANCELLATION_PENDING`. Orders saves that state and retries automatically, including
+after a restart. The page tracks the order through `GET /api/orders/{orderId}` and shows the cancellation notification when
+it arrives. Both notifications are available at `GET /api/notifications?orderId={orderId}`.
+See the [Orders API](contracts/openapi/orders-api.yaml) and [event contract](contracts/events/README.md).
 
 ## 4. Services, responsibilities and data ownership
 
@@ -305,14 +307,14 @@ each action, so they can be repeated against the same stack or a fresh one. A fa
 assertion is labelled. Reports go to `system-tests/target/surefire-reports/`. Browser tests also save one screenshot
 per test in `system-tests/target/test-artifacts/`.
 
-**Smoke suite** (`@Tag("smoke")`, 23 checks):
+**Smoke suite** (`@Tag("smoke")`, 24 checks):
 
 | Test | Covers |
 |---|---|
 | `OrderFlowSmokeTest` (4) | v0 `POST /api/orders`: confirmed multi-item order with exact stock deltas, reservation and notification; insufficient stock → `409`, no partial reservation, no notification (checked with a sentinel order, not a sleep); persistence across `docker compose restart` of the three services; `400`/`422`/`404`/`403` |
 | `StorefrontApiSmokeTest` (5) | catalog fields and served images for every product; `POST /api/checkout` → `201`, delivery details present in the Orders database (queried as `orders_svc`) and absent from `GET /api/orders/{id}`; checkout validation → `400` with the six expected `fieldErrors` and unchanged stock; checkout insufficient stock → `409`, no reservation, `REJECTED`; storefront page URLs |
 | `OrderCreatedEventContractTest` (3) | a **separate** exclusive queue bound to `orders.events`/`order.created.v1`; the actually published payload validates against the v1 schema; AMQP properties; checkout events contain **no** contact or address data; checked-in example is valid |
-| `OrderCancellationSmokeTest` (2) | stock restoration, concurrent and repeated cancellation, published event and AMQP properties, both notifications, and `404`/`409` responses |
+| `OrderCancellationSmokeTest` (3) | exact stock restoration, concurrent and repeated cancellation, event contract, both notifications, `404`/`409`, and automatic recovery after an Orders restart during an Inventory outage |
 | `DataOwnershipSmokeTest` (9) | each service role can connect only to its own database |
 
 **Browser journeys** (`@Tag("browser")`, Playwright, headless Chromium, bounded auto-retrying assertions):
@@ -367,9 +369,8 @@ PostgreSQL is not published on the host. Use `docker compose exec postgres psql 
 ## 9. Known limitations (deliberate; later tasks)
 
 - Reservations have no automatic expiry. Payment and shipping are outside the demo.
-- **No compensation or reconciliation.** If Inventory reserves but its response is lost, or Orders crashes between
+- Order creation has no reconciliation. If Inventory reserves but its response is lost, or Orders crashes between
   the reservation and the confirmation, the order stays `FAILED`/`PENDING` while the reservation exists.
-  If a cancellation is interrupted after Inventory commits, retrying the same cancellation completes it.
 - **No event evolution yet.** Checkout details are deliberately not in `order.created.v1`.
 - No prices or totals. The catalog shows availability only, which is all this study needs.
 - Anyone with an order URL can see its items and status and cancel it while confirmed. Order responses omit contact details.

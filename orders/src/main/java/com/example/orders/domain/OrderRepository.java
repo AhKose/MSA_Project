@@ -43,9 +43,35 @@ public class OrderRepository {
     }
 
     public void updateStatus(UUID id, OrderStatus status, String rejectionReason, Instant now) {
-        jdbc.sql("UPDATE orders SET status = ?, rejection_reason = ?, updated_at = ? WHERE id = ?")
+        jdbc.sql("UPDATE orders SET status = ?, rejection_reason = ?, updated_at = ?, cancellation_retry_at = NULL WHERE id = ?")
                 .params(status.name(), rejectionReason, Timestamp.from(now), id)
                 .update();
+    }
+
+    public void markCancellationPending(UUID id, Instant now, Instant retryAt) {
+        jdbc.sql("""
+                        UPDATE orders SET status = 'CANCELLATION_PENDING', updated_at = ?, cancellation_retry_at = ?
+                        WHERE id = ?""")
+                .params(Timestamp.from(now), Timestamp.from(retryAt), id)
+                .update();
+    }
+
+    public void postponeCancellation(UUID id, Instant retryAt) {
+        jdbc.sql("UPDATE orders SET cancellation_retry_at = ? WHERE id = ?")
+                .params(Timestamp.from(retryAt), id)
+                .update();
+    }
+
+    /** Must run inside a transaction. Concurrent workers skip orders already being processed. */
+    public Optional<UUID> lockNextCancellation(Instant now) {
+        return jdbc.sql("""
+                        SELECT id FROM orders
+                        WHERE status = 'CANCELLATION_PENDING' AND cancellation_retry_at <= ?
+                        ORDER BY cancellation_retry_at, id
+                        LIMIT 1 FOR UPDATE SKIP LOCKED""")
+                .param(Timestamp.from(now))
+                .query(UUID.class)
+                .optional();
     }
 
     public Optional<Order> findById(UUID id) {

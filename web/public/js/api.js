@@ -3,6 +3,7 @@
 
 async function request(method, path, body) {
   let response;
+  let text;
   try {
     response = await fetch(path, {
       method,
@@ -12,10 +13,10 @@ async function request(method, path, body) {
       body: body ? JSON.stringify(body) : undefined,
       cache: 'no-store',
     });
+    text = await response.text();
   } catch (e) {
     return { ok: false, status: 0, body: { title: 'Network error', detail: 'The store could not be reached. Check your connection and try again.' } };
   }
-  const text = await response.text();
   let parsed = null;
   if (text) {
     try { parsed = JSON.parse(text); } catch { parsed = { detail: text }; }

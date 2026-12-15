@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,10 +17,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -48,6 +51,10 @@ class OrderServiceTest {
         inventory = mock(InventoryClient.class);
         TransactionTemplate tx = mock(TransactionTemplate.class);
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<Object>) inv.getArgument(0)).doInTransaction(null));
+        doAnswer(inv -> {
+            inv.<Consumer<TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
         service = new OrderService(orders, outbox, inventory, tx, JsonMapper.builder().build());
     }
 
@@ -91,19 +98,28 @@ class OrderServiceTest {
     }
 
     @Test
-    void cancellationCanBeRetriedWhenInventoryDoesNotConfirmRelease() {
+    void pendingCancellationIsRetriedByWorkerWhenInventoryDoesNotConfirmRelease() {
         UUID orderId = UUID.randomUUID();
         Order confirmed = new Order(orderId, OrderStatus.CONFIRMED, null, Instant.now(), Instant.now(),
                 List.of(new Order.OrderLine("KB-001", 2)));
-        when(orders.findByIdForUpdate(orderId)).thenReturn(Optional.of(confirmed));
+        Order pending = new Order(orderId, OrderStatus.CANCELLATION_PENDING, null, confirmed.createdAt(),
+                Instant.now(), confirmed.items());
+        when(orders.findById(orderId)).thenReturn(Optional.of(confirmed), Optional.of(pending));
+        when(orders.findByIdForUpdate(orderId)).thenReturn(Optional.of(confirmed), Optional.of(pending));
+        when(orders.lockNextCancellation(any())).thenReturn(Optional.of(orderId));
         doThrow(new InventoryUnavailableException("no release response", null)).doNothing()
                 .when(inventory).release(orderId);
 
-        assertThatThrownBy(() -> service.cancel(orderId)).isInstanceOf(InventoryUnavailableException.class);
+        assertThat(service.cancel(orderId)).contains(pending);
+        verify(orders).markCancellationPending(eq(orderId), any(), any());
+        verify(orders).postponeCancellation(eq(orderId), any());
         verify(orders, never()).updateStatus(any(), any(), any(), any());
         verify(outbox, never()).insert(any());
 
-        assertThat(service.cancel(orderId)).get().extracting(Order::status).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(service.cancel(orderId)).contains(pending);
+        verify(inventory).release(orderId);
+
+        service.retryPendingCancellation();
         verify(orders).updateStatus(eq(orderId), eq(OrderStatus.CANCELLED), isNull(), any());
         verify(outbox).insert(any());
     }

@@ -11,6 +11,10 @@ spring:
     password: ${ORDERS_DB_PASSWORD:orders_dev_pw}
   flyway:
     enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 2 # Allow the outbox relay to run while a cancellation is waiting on Inventory.
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}

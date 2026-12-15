@@ -7,9 +7,9 @@
 
 ## Full cancellation
 
-After Inventory releases the reservation, Orders records `CANCELLED` and adds one event to its outbox in the same transaction.
-Repeating cancellation for the same order returns the stored order. If Inventory committed the release but Orders could not
-complete its transaction, retrying the same cancellation completes it without restoring stock twice.
+Orders persists `CANCELLATION_PENDING` before contacting Inventory. If Inventory is unavailable or its response is lost,
+Orders retries automatically using the same order ID. Inventory acknowledges a repeated release without restoring stock
+again. After Inventory confirms release, Orders records `CANCELLED` and adds one event to its outbox in the same transaction.
 
 `order.cancelled.v1` uses `content_type = application/json`, `message_id` equal to `eventId`, and `type = order.cancelled.v1`.
 The closed payload carries the cancellation time and the released quantity for each original SKU. Its routing key binds to

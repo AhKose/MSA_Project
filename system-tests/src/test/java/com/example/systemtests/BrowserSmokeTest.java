@@ -112,6 +112,33 @@ class BrowserSmokeTest {
     }
 
     @Test
+    void showsPendingCancellationAndAutomaticallyUpdatesAfterInventoryRecovers() {
+        Api.Response order = Api.createOrder(Map.of("KB-001", 1));
+        assertThat(order.status()).isEqualTo(201);
+        String orderId = order.body().get("orderId").asText();
+        page.navigate(Env.BASE_URL + "/orders/" + orderId);
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+
+        Compose.stop("inventory");
+        try {
+            page.getByTestId("cancel-order").click();
+            assertThat(page.getByTestId("order-status")).hasText("CANCELLATION_PENDING");
+            assertThat(page.getByTestId("cancellation-pending")).isVisible();
+            assertThat(page.getByTestId("cancel-order")).isHidden();
+            page.reload();
+            assertThat(page.getByTestId("cancellation-pending")).isVisible();
+        } finally {
+            Compose.startAndWait("inventory");
+        }
+
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CANCELLED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-order-id")).hasText(orderId);
+    }
+
+    @Test
     @DisplayName("product detail page: add an item; the cart survives navigation and refresh")
     void cartSurvivesNavigationAndRefresh() {
         page.navigate(Env.BASE_URL + "/products/KB-001");

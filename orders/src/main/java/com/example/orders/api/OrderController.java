@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.orders.domain.Order;
 import com.example.orders.domain.OrderRepository;
 import com.example.orders.domain.OrderService;
+import com.example.orders.domain.OrderStatus;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -45,9 +46,12 @@ public class OrderController {
     }
 
     @PostMapping("/{orderId}/cancel")
-    public OrderDtos.OrderResponse cancel(@PathVariable UUID orderId) {
-        return service.cancel(orderId)
-                .map(OrderDtos.OrderResponse::from)
+    public ResponseEntity<OrderDtos.OrderResponse> cancel(@PathVariable UUID orderId) {
+        Order order = service.cancel(orderId)
                 .orElseThrow(() -> new ApiExceptionHandler.NotFoundException("Order " + orderId + " not found"));
+        var response = OrderDtos.OrderResponse.from(order);
+        return order.status() == OrderStatus.CANCELLATION_PENDING
+                ? ResponseEntity.accepted().body(response)
+                : ResponseEntity.ok(response);
     }
 }

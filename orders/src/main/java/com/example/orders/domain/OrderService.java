@@ -1,6 +1,7 @@
 package com.example.orders.domain;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,6 +36,7 @@ import com.example.orders.outbox.OutboxRepository;
 public class OrderService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+    private static final Duration CANCELLATION_RETRY_DELAY = Duration.ofSeconds(2);
 
     private final OrderRepository orders;
     private final OutboxRepository outbox;
@@ -105,24 +108,53 @@ public class OrderService {
     }
 
     public Optional<Order> cancel(UUID orderId) {
-        return tx.execute(status -> orders.findByIdForUpdate(orderId).map(this::cancelConfirmedOrder));
+        // Read pending orders without waiting on an Inventory call already in progress.
+        Optional<Order> order = orders.findById(orderId);
+        if (order.isEmpty() || order.get().status() != OrderStatus.CONFIRMED) {
+            return order.map(this::existingCancellation);
+        }
+
+        // Commit acceptance before contacting Inventory so a restart can resume even if the reply is lost.
+        boolean accepted = tx.execute(status -> {
+            Order current = orders.findByIdForUpdate(orderId).orElseThrow();
+            if (current.status() != OrderStatus.CONFIRMED) {
+                return false;
+            }
+            Instant now = now();
+            orders.markCancellationPending(orderId, now, now.plus(CANCELLATION_RETRY_DELAY));
+            return true;
+        });
+        if (!accepted) {
+            return orders.findById(orderId).map(this::existingCancellation);
+        }
+        return tx.execute(status -> orders.findByIdForUpdate(orderId).map(this::tryRelease));
     }
 
-    private Order cancelConfirmedOrder(Order order) {
-        if (order.status() == OrderStatus.CANCELLED) {
-            return order;
-        }
-        if (order.status() != OrderStatus.CONFIRMED) {
+    private Order existingCancellation(Order order) {
+        if (order.status() != OrderStatus.CANCELLATION_PENDING && order.status() != OrderStatus.CANCELLED) {
             throw new OrderNotConfirmedException(order.id(), order.status());
         }
+        return order;
+    }
 
-        // The order lock serializes cancellation requests. If this transaction fails after Inventory
-        // commits, a retry can safely release the same reservation again before committing here.
+    @Scheduled(fixedDelayString = "${orders.cancellation.poll-interval-ms:500}")
+    public void retryPendingCancellation() {
+        tx.executeWithoutResult(status -> orders.lockNextCancellation(now()).ifPresent(orderId ->
+                tryRelease(orders.findById(orderId).orElseThrow())));
+    }
+
+    private Order tryRelease(Order order) {
+        if (order.status() != OrderStatus.CANCELLATION_PENDING) {
+            return existingCancellation(order);
+        }
+
+        // Both callers hold the order lock. Inventory recognizes replays after committing the release.
         try {
             inventory.release(order.id());
         } catch (InventoryUnavailableException e) {
-            log.warn("Cancellation of order {} could not verify stock release: {}", order.id(), e.getMessage());
-            throw e;
+            orders.postponeCancellation(order.id(), now().plus(CANCELLATION_RETRY_DELAY));
+            log.warn("Cancellation of order {} awaits Inventory confirmation: {}", order.id(), e.getMessage());
+            return order;
         }
 
         Instant cancelledAt = now();

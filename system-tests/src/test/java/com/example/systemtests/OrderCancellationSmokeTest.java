@@ -48,11 +48,14 @@ class OrderCancellationSmokeTest {
             try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
                 var first = requests.submit(() -> Api.post(path + "/cancel"));
                 var second = requests.submit(() -> Api.post(path + "/cancel"));
-                cancelled = first.get();
-                assertThat(cancelled.status()).as("first response: %s", cancelled.raw()).isEqualTo(200);
-                Api.Response concurrent = second.get();
-                assertThat(concurrent.status()).as("second response: %s", concurrent.raw()).isEqualTo(200);
-                assertThat(concurrent.body()).isEqualTo(cancelled.body());
+                Api.Response left = first.get();
+                Api.Response right = second.get();
+                cancelled = left.status() == 200 ? left : right;
+                Api.Response concurrent = left.status() == 200 ? right : left;
+                assertThat(cancelled.status()).as("healthy response: %s", cancelled.raw()).isEqualTo(200);
+                assertThat(concurrent.status()).isIn(200, 202);
+                assertThat(concurrent.body().get("status").asText())
+                        .isEqualTo(concurrent.status() == 200 ? "CANCELLED" : "CANCELLATION_PENDING");
             }
             assertThat(cancelled.body().get("status").asText()).isEqualTo("CANCELLED");
             assertThat(cancelled.body().get("items")).isEqualTo(created.body().get("items"));
@@ -106,6 +109,63 @@ class OrderCancellationSmokeTest {
         String path = "/api/orders/" + rejected.body().get("orderId").asText();
         assertThat(Api.post(path + "/cancel").status()).isEqualTo(409);
         assertThat(Api.get(path).body().get("status").asText()).isEqualTo("REJECTED");
+    }
+
+    @Test
+    void pendingCancellationSurvivesOrdersRestartDuringInventoryOutage() {
+        Compose.loadDemoData();
+        Map<String, Api.Stock> before = Api.stock();
+        Api.Response created = Api.createOrder(Map.of("KB-001", 2, "MS-002", 1));
+        assertThat(created.status()).isEqualTo(201);
+        UUID orderId = UUID.fromString(created.body().get("orderId").asText());
+        String path = "/api/orders/" + orderId;
+        Api.awaitNotification(orderId);
+
+        Compose.stop("inventory");
+        try {
+            Api.Response accepted = Api.post(path + "/cancel");
+            assertThat(accepted.status()).as("cancellation response: %s", accepted.raw()).isEqualTo(202);
+            assertThat(accepted.body().get("status").asText()).isEqualTo("CANCELLATION_PENDING");
+            assertThat(Api.get(path).body()).isEqualTo(accepted.body());
+            Api.Response replay = Api.post(path + "/cancel");
+            assertThat(replay.status()).isEqualTo(202);
+            assertThat(replay.body()).isEqualTo(accepted.body());
+
+            var restart = Compose.run(90, "restart", "orders");
+            assertThat(restart.exitCode()).as(restart.output()).isZero();
+            Await.until("persisted pending order after Orders restart", () -> {
+                Api.Response response = Api.get(path);
+                return response.status() == 200 && accepted.body().equals(response.body()) ? response : null;
+            });
+            assertThat(Api.notificationsFor(orderId)).extracting(n -> n.path("type").asText())
+                    .containsExactly("ORDER_CONFIRMED");
+            assertThat(cancellationEventCount(orderId)).isEqualTo("0");
+        } finally {
+            Compose.startAndWait("inventory");
+        }
+
+        Api.Response cancelled = Await.until("automatic cancellation after Inventory recovery", () -> {
+            Api.Response response = Api.get(path);
+            return response.status() == 200 && "CANCELLED".equals(response.body().path("status").asText())
+                    ? response : null;
+        });
+        assertThat(Api.stock()).isEqualTo(before);
+        assertThat(cancellationEventCount(orderId)).isEqualTo("1");
+        JsonNode notifications = Await.until("automatic cancellation notification", () -> {
+            JsonNode list = Api.notificationsFor(orderId);
+            return list.size() >= 2 ? list : null;
+        });
+        assertThat(notifications).extracting(n -> n.path("type").asText())
+                .containsExactlyInAnyOrder("ORDER_CONFIRMED", "ORDER_CANCELLED");
+        Api.Response replay = Api.post(path + "/cancel");
+        assertThat(replay.status()).isEqualTo(200);
+        assertThat(replay.body()).isEqualTo(cancelled.body());
+    }
+
+    private static String cancellationEventCount(UUID orderId) {
+        return Compose.sql("orders_svc", "orders", """
+                SELECT count(*) FROM outbox WHERE aggregate_id = '%s' AND routing_key = 'order.cancelled.v1'
+                """.formatted(orderId));
     }
 
     private static GetResponse readEvent(Channel channel, String queue) {

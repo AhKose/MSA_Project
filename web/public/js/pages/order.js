@@ -26,6 +26,7 @@ let notificationType;
 
 const STATUS = {
   CONFIRMED: { title: 'Order confirmed', tone: 'ok' },
+  CANCELLATION_PENDING: { title: 'Cancellation in progress', tone: 'warn' },
   CANCELLED: { title: 'Order cancelled', tone: 'info' },
   PENDING: { title: 'Order in progress', tone: 'warn' },
   REJECTED: { title: 'Order not placed', tone: 'err' },
@@ -47,6 +48,7 @@ function renderOrder(order) {
   status.textContent = order.status;
   status.className = `badge badge-${s.tone}`;
   $('cancel-order-action').hidden = order.status !== 'CONFIRMED';
+  $('cancellation-pending').hidden = order.status !== 'CANCELLATION_PENDING';
   $('order-items').replaceChildren(...order.items.map((i) => {
     const p = products.get(i.sku);
     return h('li', { dataset: { testid: `order-item-${i.sku}` } },
@@ -90,7 +92,41 @@ async function pollNotification() {
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
-  showOnly(timeout, pending, card, timeout, none);
+  if (mine === polling) {
+    showOnly(timeout, pending, card, timeout, none);
+  }
+}
+
+async function watchCancellation() {
+  while (true) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    const res = await api.getOrder(orderId);
+    if (res.ok && res.body?.status === 'CANCELLED') {
+      showOrder(res.body);
+      return;
+    }
+  }
+}
+
+function showOrder(order) {
+  renderOrder(order);
+  if (order.status === 'CANCELLATION_PENDING') {
+    watchCancellation();
+  }
+  if (order.status === 'CONFIRMED' || order.status === 'CANCELLATION_PENDING') {
+    if (notificationType !== 'ORDER_CONFIRMED') {
+      notificationType = 'ORDER_CONFIRMED';
+      pollNotification();
+    }
+  } else if (order.status === 'CANCELLED') {
+    notificationType = 'ORDER_CANCELLED';
+    pollNotification();
+  } else {
+    none.textContent = order.status === 'PENDING'
+      ? 'A notification is sent once the order is confirmed.'
+      : 'No notification is sent for orders that were not confirmed.';
+    showOnly(none, pending, card, timeout, none);
+  }
 }
 
 async function load() {
@@ -110,19 +146,7 @@ async function load() {
     return;
   }
   products = catalog;
-  renderOrder(res.body);
-  if (res.body.status === 'CONFIRMED') {
-    notificationType = 'ORDER_CONFIRMED';
-    pollNotification();
-  } else if (res.body.status === 'CANCELLED') {
-    notificationType = 'ORDER_CANCELLED';
-    pollNotification();
-  } else {
-    none.textContent = res.body.status === 'PENDING'
-      ? 'A notification is sent once the order is confirmed.'
-      : 'No notification is sent for orders that were not confirmed.';
-    showOnly(none, pending, card, timeout, none);
-  }
+  showOrder(res.body);
 }
 
 cancelButton.addEventListener('click', async () => {
@@ -133,9 +157,7 @@ cancelButton.addEventListener('click', async () => {
     if (!res.ok) {
       throw new Error('Cancellation request failed');
     }
-    renderOrder(res.body);
-    notificationType = 'ORDER_CANCELLED';
-    pollNotification();
+    showOrder(res.body);
   } catch {
     cancelError.textContent = 'The store could not confirm cancellation. Please try again.';
     cancelError.hidden = false;
