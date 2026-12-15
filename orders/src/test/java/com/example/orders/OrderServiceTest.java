@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,9 +61,12 @@ class OrderServiceTest {
 
         assertThat(order.status()).isEqualTo(OrderStatus.CONFIRMED);
         ArgumentCaptor<OutboxRepository.OutboxMessage> captor = ArgumentCaptor.forClass(OutboxRepository.OutboxMessage.class);
-        verify(outbox).insert(captor.capture());
-        assertThat(captor.getValue().routingKey()).isEqualTo("order.created.v1");
-        assertThat(captor.getValue().payload()).contains(order.id().toString());
+        // Since delivery options: one v1 and one v2 per confirmation (see OrderCreatedV2PublicationTest).
+        verify(outbox, times(2)).insert(captor.capture());
+        OutboxRepository.OutboxMessage v1 = captor.getAllValues().stream()
+                .filter(m -> m.routingKey().equals("order.created.v1")).findFirst().orElseThrow();
+        assertThat(v1.routingKey()).isEqualTo("order.created.v1");
+        assertThat(v1.payload()).contains(order.id().toString());
     }
 
     @Test

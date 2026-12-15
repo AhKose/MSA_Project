@@ -47,7 +47,8 @@ class OrderCancellationSmokeTest {
         assertThat(cancelled.contentType()).startsWith("application/json");
         JsonNode body = cancelled.body();
         assertThat(fieldNames(body)).as("existing order response shape")
-                .isEqualTo(Set.of("orderId", "status", "rejectionReason", "createdAt", "updatedAt", "items"));
+                .isEqualTo(Set.of("orderId", "status", "rejectionReason", "createdAt", "updatedAt", "items",
+                        "deliveryOption")); // deliveryOption: additive since Orders API 1.4.0
         assertThat(body.get("orderId").asText()).isEqualTo(orderId.toString());
         assertThat(body.get("status").asText()).as("status in cancel response").isEqualTo("CANCELLED");
         assertThat(quantities(body.get("items"))).isEqualTo(Map.of(KEYBOARD, 2, MOUSE, 1));

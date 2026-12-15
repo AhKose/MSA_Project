@@ -119,6 +119,7 @@ form.addEventListener('submit', async (e) => {
         line1: value('line1'), line2: value('line2'), city: value('city'),
         postalCode: value('postalCode'), country: value('country'),
       },
+      deliveryOption: value('deliveryOption'), // STANDARD (pre-selected) or EXPRESS
     });
     if (res.status === 201) {
       cart.clear();

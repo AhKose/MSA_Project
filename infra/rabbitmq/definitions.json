@@ -123,6 +123,26 @@
       "arguments": {
         "x-queue-type": "quorum"
       }
+    },
+    {
+      "name": "notifications.order-created.v2",
+      "vhost": "msa",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "notifications.dlx",
+        "x-dead-letter-routing-key": "notifications.order-created.v2.dlq"
+      }
+    },
+    {
+      "name": "notifications.order-created.v2.dlq",
+      "vhost": "msa",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
     }
   ],
   "bindings": [
@@ -156,6 +176,22 @@
       "destination": "notifications.order-cancelled.v1.dlq",
       "destination_type": "queue",
       "routing_key": "notifications.order-cancelled.v1.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "orders.events",
+      "vhost": "msa",
+      "destination": "notifications.order-created.v2",
+      "destination_type": "queue",
+      "routing_key": "order.created.v2",
+      "arguments": {}
+    },
+    {
+      "source": "notifications.dlx",
+      "vhost": "msa",
+      "destination": "notifications.order-created.v2.dlq",
+      "destination_type": "queue",
+      "routing_key": "notifications.order-created.v2.dlq",
       "arguments": {}
     }
   ]

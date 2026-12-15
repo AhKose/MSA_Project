@@ -177,6 +177,7 @@ class BrowserSmokeTest {
         assertThat(page.getByTestId("order-item-name-KB-001")).hasText("Mechanical keyboard");
         assertThat(page.getByTestId("order-item-qty-KB-001")).hasText("× 2");
         assertThat(page.getByTestId("order-item-qty-MS-002")).hasText("× 1");
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Standard"); // default selection
         assertThat(page.getByTestId("notification-order-id"))
                 .hasText(orderId, new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
         assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
@@ -417,6 +418,40 @@ class BrowserSmokeTest {
         assertThat(after.get("HP-008")).isEqualTo(new Api.Stock(before.get("HP-008").available() + 1, before.get("HP-008").reserved() - 1));
         assertThat(after.get("LS-006")).isEqualTo(new Api.Stock(before.get("LS-006").available() + 2, before.get("LS-006").reserved() - 2));
         assertThat(Api.notificationsOfType(UUID.fromString(orderId), "ORDER_CANCELLED")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("checkout: Standard is pre-selected; choosing Express shows it on the order page and in the notification")
+    void checkoutWithExpressDelivery() throws Exception {
+        addFromProductPage("DL-007", 1);
+        page.navigate(Env.BASE_URL + "/checkout");
+        fillCheckout(Api.Contact.unique());
+        assertThat(page.getByTestId("delivery-standard")).isChecked();
+        assertThat(page.getByTestId("delivery-express")).not().isChecked();
+
+        page.getByTestId("delivery-express").check();
+        Files.createDirectories(Env.ARTIFACTS_DIR);
+        page.getByTestId("checkout-form").screenshot(new com.microsoft.playwright.Locator.ScreenshotOptions()
+                .setPath(Env.ARTIFACTS_DIR.resolve("checkoutWithExpressDelivery-form.png")));
+        Response response = page.waitForResponse(r -> r.url().endsWith("/api/checkout"),
+                () -> page.getByTestId("place-order").click());
+        assertThat(response.status()).isEqualTo(201);
+        assertThat(json(response.request().postData()).get("deliveryOption").asText()).isEqualTo("EXPRESS");
+        page.waitForURL(ORDER_URL);
+        String orderId = orderIdFromUrl();
+
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Express");
+        assertThat(page.getByTestId("notification-delivery-option"))
+                .hasText("Express", new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-message")).containsText("Delivery: Express.");
+        assertThat(page.getByTestId("notification-order-id")).hasText(orderId);
+        assertThat(Api.get("/api/orders/" + orderId).body().get("deliveryOption").asText()).isEqualTo("EXPRESS");
+
+        // Reopened directly: the stored selection again.
+        page.reload();
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Express");
+        assertThat(page.getByTestId("notification-delivery-option")).hasText("Express");
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.orders.domain.DeliveryDetails;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.Order;
 import com.example.orders.domain.OrderService;
 
@@ -36,15 +37,29 @@ public class CheckoutController {
     public ResponseEntity<OrderDtos.OrderResponse> checkout(@Valid @RequestBody CheckoutRequest request) {
         Order order = service.create(
                 request.items().stream().map(i -> new Order.OrderLine(i.sku().trim(), i.quantity())).toList(),
-                request.toDeliveryDetails());
+                request.toDeliveryDetails(), request.toDeliveryOption());
         return ResponseEntity.created(URI.create("/api/orders/" + order.id()))
                 .body(OrderDtos.OrderResponse.from(order));
     }
 
+    /**
+     * @param deliveryOption optional; STANDARD when omitted (or null). Any other value than STANDARD or EXPRESS is a
+     *                       400 field error, reported before anything is stored or reserved.
+     */
     public record CheckoutRequest(
             @NotEmpty @Size(max = 20) List<OrderDtos.@Valid @NotNull OrderItem> items,
             @NotNull @Valid Customer customer,
-            @NotNull @Valid DeliveryAddress deliveryAddress) {
+            @NotNull @Valid DeliveryAddress deliveryAddress,
+            @Pattern(regexp = "STANDARD|EXPRESS", message = "Choose STANDARD or EXPRESS delivery") String deliveryOption) {
+
+        /** Existing clients that do not know delivery options. */
+        public CheckoutRequest(List<OrderDtos.OrderItem> items, Customer customer, DeliveryAddress deliveryAddress) {
+            this(items, customer, deliveryAddress, null);
+        }
+
+        DeliveryOption toDeliveryOption() {
+            return deliveryOption == null ? DeliveryOption.STANDARD : DeliveryOption.valueOf(deliveryOption);
+        }
 
         DeliveryDetails toDeliveryDetails() {
             String line2 = deliveryAddress.line2() == null || deliveryAddress.line2().isBlank()

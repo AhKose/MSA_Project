@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.example.orders.api.CheckoutController;
 import com.example.orders.api.OrderDtos;
 import com.example.orders.domain.DeliveryDetails;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.Order;
 import com.example.orders.domain.OrderRepository;
 import com.example.orders.domain.OrderService;
@@ -103,10 +105,10 @@ class CheckoutTest {
                 "London", "NW1 6XE", "United Kingdom");
         Order order = service.create(List.of(new Order.OrderLine("KB-001", 1)), delivery);
 
-        verify(orders).insertPending(eq(order.id()), anyList(), eq(delivery), any());
+        verify(orders).insertPending(eq(order.id()), anyList(), eq(delivery), eq(DeliveryOption.STANDARD), any());
         ArgumentCaptor<OutboxRepository.OutboxMessage> event = ArgumentCaptor.forClass(OutboxRepository.OutboxMessage.class);
-        verify(outbox).insert(event.capture());
-        assertThat(event.getValue().payload())
-                .doesNotContain("ada@example.com", "Ada Lovelace", "Analytical", "NW1 6XE");
+        verify(outbox, times(2)).insert(event.capture()); // order.created.v1 and order.created.v2
+        assertThat(event.getAllValues()).allSatisfy(e -> assertThat(e.payload())
+                .doesNotContain("ada@example.com", "Ada Lovelace", "Analytical", "NW1 6XE"));
     }
 }

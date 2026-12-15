@@ -89,14 +89,23 @@ final class Api {
     }
 
     static Response checkout(Map<String, Integer> skuToQuantity, Contact c) {
+        return checkout(skuToQuantity, c, null);
+    }
+
+    /** Checkout with an explicit {@code deliveryOption} member (any JSON value); omitted when null. */
+    static Response checkout(Map<String, Integer> skuToQuantity, Contact c, Object deliveryOption) {
         List<Map<String, Object>> items = skuToQuantity.entrySet().stream()
                 .map(e -> Map.<String, Object>of("sku", e.getKey(), "quantity", e.getValue()))
                 .toList();
-        return post("/api/checkout", Map.of(
+        Map<String, Object> body = new java.util.LinkedHashMap<>(Map.of(
                 "items", items,
                 "customer", Map.of("name", c.name(), "email", c.email()),
                 "deliveryAddress", Map.of("line1", c.line1(), "line2", "", "city", c.city(),
                         "postalCode", c.postalCode(), "country", c.country())));
+        if (deliveryOption != null) {
+            body.put("deliveryOption", deliveryOption);
+        }
+        return post("/api/checkout", body);
     }
 
     static Map<String, Stock> stock() {
@@ -126,6 +135,14 @@ final class Api {
                     JsonNode list = notificationsFor(orderId);
                     return list.isEmpty() ? null : list.get(0);
                 });
+    }
+
+    /** Bounded polling until the order's ORDER_CONFIRMED notification carries a delivery option (order.created.v2). */
+    static JsonNode awaitEnrichedConfirmation(UUID orderId) {
+        return Await.until("ORDER_CONFIRMED notification with delivery option for order " + orderId, () -> {
+            List<JsonNode> list = notificationsOfType(orderId, "ORDER_CONFIRMED");
+            return list.size() == 1 && list.get(0).hasNonNull("deliveryOption") ? list.get(0) : null;
+        });
     }
 
     static Response cancelOrder(UUID orderId) {

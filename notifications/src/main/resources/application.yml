@@ -33,6 +33,7 @@ spring:
 
 notifications:
   order-created-queue: notifications.order-created.v1
+  order-created-v2-queue: notifications.order-created.v2
   order-cancelled-queue: notifications.order-cancelled.v1
 
 management:

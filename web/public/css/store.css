@@ -159,6 +159,11 @@ legend { font-weight: 700; font-size: 1.05rem; margin-bottom: 10px; padding: 0; 
 .field .hint { font-weight: 400; color: var(--muted); }
 .field input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c4cbd6; border-radius: 8px; background: #fff; }
 .field.invalid input { border-color: var(--err); background: #fffafa; }
+.choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.field .choice { flex: 1 1 180px; display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 14px;
+  border: 1px solid #c4cbd6; border-radius: 8px; background: #fff; cursor: pointer; font-weight: 600; }
+.field .choice:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.field .choice input { width: auto; margin: 0; padding: 0; accent-color: var(--brand); }
 .field .error { color: var(--err); font-size: .86rem; margin: 4px 0 0; }
 
 /* ---- order detail -------------------------------------------------------------------------------------- */

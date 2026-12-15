@@ -1,0 +1,19 @@
+{
+  "eventId": "6f1c2a8e-3b0d-4f61-9a55-0c2d7e9b4a11",
+  "eventType": "order.created",
+  "eventVersion": 2,
+  "occurredAt": "2026-12-15T10:15:30Z",
+  "producer": "orders",
+  "data": {
+    "orderId": "0b9e7d52-8c4f-4e1a-b7d3-5f2a6c9e1d84",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-15T10:15:30Z",
+    "items": [
+      {
+        "sku": "KB-001",
+        "quantity": 1
+      }
+    ],
+    "deliveryOption": "EXPRESS"
+  }
+}

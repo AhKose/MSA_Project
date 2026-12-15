@@ -12,6 +12,9 @@ final class Env {
     static final String RABBIT_VHOST = prop("rabbitmq.vhost", "msa");
     static final String RABBIT_USER = prop("rabbitmq.user", "smoke_observer");
     static final String RABBIT_PASSWORD = prop("rabbitmq.password", "smoke_observer_pw");
+    /** Broker administrator (local dev default), only to publish synthetic events in RollingCompatibilitySmokeTest. */
+    static final String RABBIT_ADMIN_USER = prop("rabbitmq.adminUser", "admin");
+    static final String RABBIT_ADMIN_PASSWORD = prop("rabbitmq.adminPassword", "admin_dev_pw");
     /** Host port of the Toxiproxy API of the optional inventory-proxy service (compose profile "faults"). */
     static final int TOXIPROXY_API_PORT = Integer.parseInt(prop("toxiproxy.port", "8474"));
     static final Path COMPOSE_DIR = Path.of(prop("compose.dir", "..")).toAbsolutePath().normalize();

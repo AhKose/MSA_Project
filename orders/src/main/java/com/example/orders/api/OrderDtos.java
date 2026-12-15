@@ -29,12 +29,14 @@ public final class OrderDtos {
             @Min(1) @Max(1000) int quantity) {
     }
 
+    /** @param deliveryOption STANDARD or EXPRESS (since Orders API 1.4.0; STANDARD for orders without a choice) */
     public record OrderResponse(UUID orderId, String status, String rejectionReason, Instant createdAt,
-                                Instant updatedAt, List<OrderItem> items) {
+                                Instant updatedAt, List<OrderItem> items, String deliveryOption) {
 
         static OrderResponse from(Order o) {
             return new OrderResponse(o.id(), o.status().name(), o.rejectionReason(), o.createdAt(), o.updatedAt(),
-                    o.items().stream().map(i -> new OrderItem(i.sku(), i.quantity())).toList());
+                    o.items().stream().map(i -> new OrderItem(i.sku(), i.quantity())).toList(),
+                    o.deliveryOption().name());
         }
     }
 }

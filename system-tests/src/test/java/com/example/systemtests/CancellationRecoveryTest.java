@@ -167,7 +167,8 @@ class CancellationRecoveryTest {
         Set<String> fields = new java.util.HashSet<>();
         body.fieldNames().forEachRemaining(fields::add);
         assertThat(fields).as("existing order response shape")
-                .isEqualTo(Set.of("orderId", "status", "rejectionReason", "createdAt", "updatedAt", "items"));
+                .isEqualTo(Set.of("orderId", "status", "rejectionReason", "createdAt", "updatedAt", "items",
+                        "deliveryOption")); // deliveryOption: additive since Orders API 1.4.0
         assertThat(body.get("orderId").asText()).isEqualTo(orderId.toString());
         assertThat(body.get("status").asText()).isEqualTo("CANCELLATION_PENDING");
     }

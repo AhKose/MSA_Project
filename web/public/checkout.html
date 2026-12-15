@@ -60,6 +60,21 @@
               </div>
             </div>
           </fieldset>
+          <fieldset>
+            <legend>Delivery option</legend>
+            <div class="field full" data-field="deliveryOption">
+              <div class="choices">
+                <label class="choice" for="delivery-standard">
+                  <input type="radio" id="delivery-standard" name="deliveryOption" value="STANDARD" checked data-testid="delivery-standard">
+                  <span>Standard</span>
+                </label>
+                <label class="choice" for="delivery-express">
+                  <input type="radio" id="delivery-express" name="deliveryOption" value="EXPRESS" data-testid="delivery-express">
+                  <span>Express</span>
+                </label>
+              </div>
+            </div>
+          </fieldset>
           <button type="submit" class="btn btn-primary btn-block" data-testid="place-order">Place order</button>
           <p class="muted" style="font-size:.88rem;margin-top:10px">Your details are validated and stored by the Orders service.
             They are not shared with other services. No payment is taken in this demo.</p>

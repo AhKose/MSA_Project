@@ -5,6 +5,7 @@ import { h, showOnly, productImage, formatDateTime, setTitle } from '../ui.js';
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 90; // bounded: ~90 s, then a "check again" button
+const ENRICHMENT_POLLS = 20; // after the confirmation: up to ~20 s for its delivery option (order.created.v2)
 const STATUS_POLL_INTERVAL_MS = 2000;
 const MAX_STATUS_POLLS = 300; // pending cancellation: ~10 min, then a "check again" button
 
@@ -47,6 +48,9 @@ const EXPECTED_NOTIFICATION = {
   CANCELLED: { type: 'ORDER_CANCELLED', waiting: 'Waiting for your cancellation notification. It is delivered asynchronously by the Notifications service.' },
 };
 
+// Delivery options as shown to customers.
+const DELIVERY_LABELS = { STANDARD: 'Standard', EXPRESS: 'Express' };
+
 let products = new Map();
 
 async function productsBySku() {
@@ -60,6 +64,8 @@ function renderOrder(order) {
   $('order-title').textContent = s.title;
   $('order-id').textContent = order.orderId;
   $('order-created').textContent = formatDateTime(order.createdAt);
+  // Orders from before delivery options (or an older Orders version) count as Standard.
+  $('order-delivery-option').textContent = DELIVERY_LABELS[order.deliveryOption] || DELIVERY_LABELS.STANDARD;
   const status = $('order-status');
   status.textContent = order.status;
   status.className = `badge badge-${s.tone}`;
@@ -185,11 +191,22 @@ function fillCard(prefix, n) {
   $(`${prefix}-created`).textContent = formatDateTime(n.createdAt);
 }
 
+/** The confirmation shows the delivery option once Notifications processed order.created.v2 (else it is null). */
+function fillDeliveryOption(n) {
+  const label = n && DELIVERY_LABELS[n.deliveryOption];
+  $('notification-delivery-option').textContent = label || '';
+  $('notification-delivery-option').hidden = !label;
+  $('notification-delivery-label').hidden = !label;
+}
+
 /** Shows every known notification of the order: the cancellation (if any) above the confirmation. */
 function showNotifications(list) {
   const confirmed = list.find((n) => n.type === 'ORDER_CONFIRMED');
   const cancelled = list.find((n) => n.type === 'ORDER_CANCELLED');
-  if (confirmed) fillCard('notification', confirmed);
+  if (confirmed) {
+    fillCard('notification', confirmed);
+    fillDeliveryOption(confirmed);
+  }
   if (cancelled) fillCard('cancellation-notification', cancelled);
   card.hidden = !confirmed;
   cancelCard.hidden = !cancelled;
@@ -211,12 +228,32 @@ async function pollNotifications(orderStatus) {
       showNotifications(res.body);
       if (res.body.some((n) => n.type === expected.type)) {
         pending.hidden = true;
+        awaitDeliveryOption(mine, res.body);
         return;
       }
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
   showOnly(timeout, pending, timeout, none);
+}
+
+// order.created.v1 and v2 are processed independently: the confirmation may appear (from v1) just before Notifications
+// adds the delivery option (from v2). Keep looking quietly for a short while; an older Notifications version never
+// adds it, so this is bounded and shows no pending or timeout state.
+async function awaitDeliveryOption(mine, list) {
+  let current = list;
+  for (let attempt = 0; attempt < ENRICHMENT_POLLS; attempt++) {
+    const confirmed = current.find((n) => n.type === 'ORDER_CONFIRMED');
+    if (!confirmed || confirmed.deliveryOption) return;
+    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+    if (mine !== polling) return;
+    const res = await api.notificationsForOrder(orderId);
+    if (mine !== polling) return;
+    if (res.ok && Array.isArray(res.body)) {
+      current = res.body;
+      showNotifications(current);
+    }
+  }
 }
 
 async function load() {
