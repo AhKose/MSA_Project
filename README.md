@@ -263,10 +263,14 @@ Other problem types: `invalid-order` (400, with `errors` and `fieldErrors`), `un
 ### Full cancellation
 
 Click **Cancel order** on a confirmed order's detail page, or send a bodyless `POST /api/orders/{orderId}/cancel`.
-Inventory restores the reserved quantities to their SKUs before Orders returns `200` with status `CANCELLED`.
-Retrying returns the same order and stock levels. An unknown order returns `404`, and an order that was never
-confirmed returns `409`. If Inventory's release cannot be confirmed, Orders returns `503` and a retry can complete
-the cancellation.
+Orders records `CANCELLATION_PENDING` before asking Inventory to release the reservation. If Inventory confirms
+the release during the request, Orders records `CANCELLED` and returns `200`. If the release response is unavailable,
+the API returns `202` with `CANCELLATION_PENDING`. The order page checks the order status and updates automatically.
+
+The Orders recovery job retries pending cancellations, including after a restart. If Inventory already released the
+reservation, it returns the recorded release with the original quantities. Orders records `CANCELLED` and queues
+`order.cancelled.v1` in one transaction. Repeat requests return `202` while pending and `200` once cancelled.
+An unknown order returns `404`. An order that was never confirmed returns `409`.
 
 ### Event contracts
 
@@ -310,7 +314,13 @@ each action, so they can be repeated against the same stack or a fresh one. A fa
 assertion is labelled. Reports go to `system-tests/target/surefire-reports/`. Browser tests also save one screenshot
 per test in `system-tests/target/test-artifacts/`.
 
-**Smoke suite** (`@Tag("smoke")`, 23 checks):
+To exercise a lost Inventory response, start Compose with both `compose.yaml` and
+`system-tests/compose.inventory-fault.yaml` in `COMPOSE_FILE`. Use `:` between the paths on Unix and `;` on Windows.
+Keep that environment variable set when running the smoke tests with `-Dinventory.faultProxy=true` so their Compose
+commands can reach the proxy. The proxy forwards the release to Inventory and closes the connection to Orders
+after Inventory returns success. The test then allows responses again and verifies automatic completion.
+
+**Smoke suite** (`@Tag("smoke")`, 24 checks plus one with the fault proxy):
 
 | Test | Covers |
 |---|---|
@@ -318,6 +328,7 @@ per test in `system-tests/target/test-artifacts/`.
 | `StorefrontApiSmokeTest` (5) | catalog fields and served images for every product; `POST /api/checkout` → `201`, delivery details present in the Orders database (queried as `orders_svc`) and absent from `GET /api/orders/{id}`; checkout validation → `400` with the six expected `fieldErrors` and unchanged stock; checkout insufficient stock → `409`, no reservation, `REJECTED`; storefront page URLs |
 | `OrderCreatedEventContractTest` (3) | a **separate** exclusive queue bound to `orders.events`/`order.created.v1`; the actually published payload validates against the v1 schema; AMQP properties; checkout events contain **no** contact or address data; checked-in example is valid |
 | `OrderCancellationSmokeTest` (2) | concurrent and repeated cancellation, exact stock restoration, original reservation isolation, event schema and AMQP properties, both notifications, and `404`/`409` responses |
+| `OrderCancellationRecoverySmokeTest` | automatic recovery after Inventory goes offline and Orders restarts. With the fault proxy, it also exercises a successful release whose response is dropped before reaching Orders |
 | `DataOwnershipSmokeTest` (9) | each service role can connect only to its own database |
 
 **Browser journeys** (`@Tag("browser")`, Playwright, headless Chromium, bounded auto-retrying assertions):
@@ -327,6 +338,7 @@ per test in `system-tests/target/test-artifacts/`.
 | `cartSurvivesNavigationAndRefresh` | product page → add 2 → header navigation → cart → **reload** → quantity still 2; change quantity and remove lines; storage holds exactly `[{"sku":"KB-001","quantity":2}]` |
 | `checkoutConfirmsOrder` | add items → checkout; empty and malformed details are rejected **by Orders** (`400`, field messages shown) → valid details → `/orders/{id}`: `CONFIRMED`, items and quantities, notification with the **same order ID**; cart cleared; **exact stock change** via the API (−2 / −1, others untouched); product page shows 23 |
 | `cancelsConfirmedOrder` | open a confirmed order → cancel it → see `CANCELLED` and the cancellation notification for that order ID, including after reload |
+| `pendingCancellationUpdatesWithoutAnotherSubmission` | cancel while Inventory is offline → reload and see `CANCELLATION_PENDING` → bring Inventory back and see `CANCELLED` and its notification |
 | `insufficientStockKeepsCart` | cart holds 3 cable organizers, another customer buys 1 → checkout shows the shortage, stays on `/checkout`, **cart and form retained**, stock identical, reservation `404`, order `REJECTED`; then *Change to 2* → successful checkout; no notification for the rejected attempt |
 | `reopenOrderByDirectUrl` | a fresh browser context opens `/orders/{id}` directly and after reload: status, items, notification; unknown ID → not-found state |
 | `pendingNotificationState` | with Notifications stopped, the order page shows the pending state; after `up --wait notifications` the notification appears |
@@ -363,6 +375,7 @@ Override with environment variables or an `.env` file next to `compose.yaml`:
 | `UI_PORT` | `8080` | Host port of the storefront / gateway (bound to 127.0.0.1). If changed, pass `-Dui.baseUrl=http://localhost:<port>` to the tests. |
 | `RABBITMQ_AMQP_PORT` | `5672` | Host port for AMQP (used by the event contract test: `-Drabbitmq.port=<port>`) |
 | `RABBITMQ_UI_PORT` | `15672` | RabbitMQ management UI (user `admin`, password `admin_dev_pw`) |
+| `INVENTORY_BASE_URL` | `http://inventory:8080` | Inventory base URL used by Orders in Compose. The fault proxy override supplies its own URL. |
 | `POSTGRES_ADMIN_PASSWORD`, `ORDERS_DB_PASSWORD`, `INVENTORY_DB_PASSWORD`, `NOTIFICATIONS_DB_PASSWORD` | dev values | Database credentials. Applied only when the `postgres-data` volume is first created. |
 
 Example: `UI_PORT=9090 docker compose up --wait` (PowerShell: `$env:UI_PORT=9090; docker compose up --wait`).
@@ -373,9 +386,8 @@ PostgreSQL is not published on the host. Use `docker compose exec postgres psql 
 ## 9. Known limitations (deliberate; later tasks)
 
 - **No automatic reservation expiry, payment or shipping.**
-- **No automatic reconciliation.** If Inventory reserves but its response is lost, or Orders crashes between
+- **No automatic reconciliation for order creation.** If Inventory reserves but its response is lost, or Orders crashes between
   the reservation and the confirmation, the order stays `FAILED`/`PENDING` while the reservation exists.
-  If Inventory releases stock but Orders fails to save the cancellation, retrying cancellation finishes that transition.
 - **No event evolution yet.** Checkout details are deliberately not in `order.created.v1`.
 - No prices or totals. The catalog shows availability only, which is all this study needs.
 - No authentication. Anyone with an order URL can see that order's items and status (no contact details).

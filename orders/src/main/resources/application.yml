@@ -11,6 +11,11 @@ spring:
     password: ${ORDERS_DB_PASSWORD:orders_dev_pw}
   flyway:
     enabled: true
+  task:
+    scheduling:
+      pool:
+        # A slow Inventory retry should not block the outbox relay.
+        size: 2
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -26,6 +31,8 @@ orders:
   events-exchange: orders.events
   outbox:
     poll-interval-ms: 250
+  cancellation:
+    retry-interval-ms: 1000
 
 management:
   endpoints:

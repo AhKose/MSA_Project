@@ -4,11 +4,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -104,17 +106,52 @@ public class OrderService {
     }
 
     public Order cancel(UUID orderId) {
-        return tx.execute(status -> {
+        // Commit the intent before calling Inventory, so recovery also covers a crash during the first call.
+        CancellationRequest request = tx.execute(status -> {
+            Order order = orders.findByIdForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+            return switch (order.status()) {
+                case CONFIRMED -> {
+                    Instant acceptedAt = now();
+                    orders.updateStatus(orderId, OrderStatus.CANCELLATION_PENDING, null, acceptedAt);
+                    yield new CancellationRequest(new Order(orderId, OrderStatus.CANCELLATION_PENDING, null,
+                            order.createdAt(), acceptedAt, order.items()), true);
+                }
+                case CANCELLATION_PENDING, CANCELLED -> new CancellationRequest(order, false);
+                default -> throw new OrderNotCancellableException(order.status());
+            };
+        });
+        return request.newlyAccepted() ? attemptCancellation(orderId).orElse(request.order()) : request.order();
+    }
+
+    private record CancellationRequest(Order order, boolean newlyAccepted) { }
+
+    @Scheduled(fixedDelayString = "${orders.cancellation.retry-interval-ms:1000}")
+    public void recoverPendingCancellations() {
+        for (UUID orderId : orders.findPendingCancellationIds()) {
+            try {
+                attemptCancellation(orderId);
+            } catch (RuntimeException e) {
+                log.error("Could not finish cancellation of order {}; will retry", orderId, e);
+            }
+        }
+    }
+
+    private Optional<Order> attemptCancellation(UUID orderId) {
+        List<Order.OrderLine> releasedItems;
+        try {
+            // Inventory releases at most once and returns the same released lines on every retry.
+            releasedItems = inventory.release(orderId);
+        } catch (InventoryUnavailableException e) {
+            log.debug("Inventory did not confirm cancellation of order {}: {}", orderId, e.getMessage());
+            return Optional.empty();
+        }
+
+        // Concurrent attempts may both get confirmation. Only the first status change writes an event.
+        Order cancelled = tx.execute(status -> {
             Order order = orders.findByIdForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
             if (order.status() == OrderStatus.CANCELLED) {
                 return order;
             }
-            if (order.status() != OrderStatus.CONFIRMED) {
-                throw new OrderNotCancellableException(order.status());
-            }
-
-            // Inventory retains the released reservation, so this can be retried if the Orders commit fails.
-            List<Order.OrderLine> releasedItems = inventory.release(orderId);
             Instant cancelledAt = now();
             orders.updateStatus(orderId, OrderStatus.CANCELLED, null, cancelledAt);
             UUID eventId = UUID.randomUUID();
@@ -124,6 +161,7 @@ public class OrderService {
                     json.writeValueAsString(event), cancelledAt));
             return new Order(orderId, OrderStatus.CANCELLED, null, order.createdAt(), cancelledAt, order.items());
         });
+        return Optional.of(cancelled);
     }
 
     private static void rejectDuplicateSkus(List<Order.OrderLine> lines) {

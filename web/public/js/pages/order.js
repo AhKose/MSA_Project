@@ -23,6 +23,7 @@ const cancelError = $('order-cancel-error');
 
 const STATUS = {
   CONFIRMED: { title: 'Order confirmed', tone: 'ok' },
+  CANCELLATION_PENDING: { title: 'Cancellation in progress', tone: 'warn' },
   CANCELLED: { title: 'Order cancelled', tone: 'info' },
   PENDING: { title: 'Order in progress', tone: 'warn' },
   REJECTED: { title: 'Order not placed', tone: 'err' },
@@ -45,9 +46,15 @@ function renderStatus(order) {
   if (order.status === 'CONFIRMED' || order.status === 'CANCELLED') {
     pollNotification(order.status === 'CANCELLED' ? 'ORDER_CANCELLED' : 'ORDER_CONFIRMED');
   } else {
-    none.textContent = order.status === 'PENDING'
-      ? 'A notification is sent once the order is confirmed.'
-      : 'No notification is sent for orders that were not confirmed.';
+    polling++;
+    if (order.status === 'CANCELLATION_PENDING') {
+      none.textContent = 'We’ll notify you when your cancellation is complete.';
+      waitForCancellation();
+    } else {
+      none.textContent = order.status === 'PENDING'
+        ? 'A notification is sent once the order is confirmed.'
+        : 'No notification is sent for orders that were not confirmed.';
+    }
     showOnly(none, pending, card, timeout, none);
   }
 }
@@ -82,6 +89,20 @@ function showNotification(n) {
 
 let polling = 0;
 let notificationType;
+const pollDelay = () => new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+
+async function waitForCancellation() {
+  const mine = polling;
+  while (mine === polling) {
+    await pollDelay();
+    const res = await api.getOrder(orderId).catch(() => ({ ok: false }));
+    if (mine === polling && res.ok && res.body.status === 'CANCELLED') {
+      renderStatus(res.body);
+      return;
+    }
+  }
+}
+
 async function pollNotification(type) {
   notificationType = type;
   const mine = ++polling;
@@ -98,7 +119,7 @@ async function pollNotification(type) {
       showNotification(notification);
       return;
     }
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+    await pollDelay();
   }
   if (mine === polling) showOnly(timeout, pending, card, timeout, none);
 }

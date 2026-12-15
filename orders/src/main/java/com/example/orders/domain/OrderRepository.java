@@ -52,9 +52,15 @@ public class OrderRepository {
         return findById(id, false);
     }
 
-    /** Must run inside a transaction to serialize cancellation attempts for the same order. */
+    /** Must run inside a transaction to serialize cancellation status changes for the same order. */
     public Optional<Order> findByIdForUpdate(UUID id) {
         return findById(id, true);
+    }
+
+    public List<UUID> findPendingCancellationIds() {
+        return jdbc.sql("SELECT id FROM orders WHERE status = 'CANCELLATION_PENDING' ORDER BY updated_at, id")
+                .query(UUID.class)
+                .list();
     }
 
     private Optional<Order> findById(UUID id, boolean lock) {

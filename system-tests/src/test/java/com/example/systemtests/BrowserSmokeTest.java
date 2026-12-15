@@ -115,6 +115,36 @@ class BrowserSmokeTest {
     }
 
     @Test
+    @DisplayName("order detail: pending cancellation completes automatically after Inventory recovers")
+    void pendingCancellationUpdatesWithoutAnotherSubmission() {
+        var created = Api.createOrder(Map.of("KB-001", 2));
+        assertThat(created.status()).isEqualTo(201);
+        String orderId = created.body().path("orderId").asText();
+        page.navigate(Env.BASE_URL + "/orders/" + orderId);
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+
+        Compose.stop("inventory");
+        try {
+            Response accepted = page.waitForResponse(r -> r.url().endsWith("/api/orders/" + orderId + "/cancel"),
+                    () -> page.getByTestId("order-cancel").click());
+            assertThat(accepted.status()).isEqualTo(202);
+            assertThat(page.getByTestId("order-title")).hasText("Cancellation in progress");
+            assertThat(page.getByTestId("order-status")).hasText("CANCELLATION_PENDING");
+            assertThat(page.getByTestId("order-cancel")).isHidden();
+
+            page.reload();
+            assertThat(page.getByTestId("order-status")).hasText("CANCELLATION_PENDING");
+        } finally {
+            Compose.startAndWait("inventory");
+        }
+        assertThat(page.getByTestId("order-status")).hasText("CANCELLED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CANCELLED",
+                new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-order-id")).hasText(orderId);
+    }
+
+    @Test
     @DisplayName("product detail page: add an item; the cart survives navigation and refresh")
     void cartSurvivesNavigationAndRefresh() {
         page.navigate(Env.BASE_URL + "/products/KB-001");

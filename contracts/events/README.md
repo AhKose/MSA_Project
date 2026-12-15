@@ -7,10 +7,14 @@
 
 ## Full cancellation
 
-After Inventory releases a confirmed order's reservation, Orders saves the `CANCELLED` status and one
+After Inventory confirms the release of a confirmed order's reservation, Orders saves the `CANCELLED` status and one
 `order.cancelled.v1` outbox row in the same transaction. The event includes the order ID and the exact
 quantities Inventory released, one line per SKU. `occurredAt` is the cancellation timestamp. A repeated
 cancellation returns the saved order. If the relay retries delivery, it uses the original outbox event ID.
+
+While an order is `CANCELLATION_PENDING`, Orders retries the idempotent Inventory release in the background.
+If Inventory lost its connection after restoring stock, the next successful response confirms the original release.
+Orders queues the cancellation event only when it has received that confirmation.
 
 The publisher sets AMQP `content_type = application/json`, `message_id = <eventId>`, `type = order.cancelled.v1`,
 and headers `event-type = order.cancelled` and `event-version = 1`. The `order.cancelled.v1` binding routes to

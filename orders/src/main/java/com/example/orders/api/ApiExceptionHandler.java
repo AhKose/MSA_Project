@@ -15,7 +15,6 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.example.orders.domain.OrderService;
-import com.example.orders.inventory.InventoryUnavailableException;
 
 /** Maps failures to RFC 9457 problem details, as documented in contracts/openapi/orders-api.yaml. */
 @RestControllerAdvice
@@ -83,15 +82,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
         p.setType(URI.create("urn:msa-v0:problem:order-not-cancellable"));
         p.setTitle("Order cannot be cancelled");
-        return p;
-    }
-
-    @ExceptionHandler(InventoryUnavailableException.class)
-    ProblemDetail releaseUnavailable() {
-        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "Inventory did not confirm the reservation release. Please retry cancellation.");
-        p.setType(INVENTORY_UNAVAILABLE);
-        p.setTitle("Inventory unavailable");
         return p;
     }
 

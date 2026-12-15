@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: Orders API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Owned by the Orders service. Creates orders (v0 API and storefront checkout) and exposes their status.
     Version 1.1.0 adds `POST /api/checkout` and the structured `fieldErrors` member of 400 problems.
     Version 1.2.0 adds full cancellation and the CANCELLED order status.
+    Version 1.3.0 adds durable cancellation recovery and the CANCELLATION_PENDING order status.
     Creating an order synchronously reserves all items in Inventory (all-or-nothing).
     On success the order is CONFIRMED and the event `order.created.v1` is published
     asynchronously (see contracts/events). Rejected orders are stored with status REJECTED
@@ -158,14 +159,20 @@ paths:
       operationId: cancelOrder
       summary: Cancel a confirmed order and release its reservation
       description: |
-        This operation takes no request body. Orders saves CANCELLED after Inventory releases the entire reservation.
-        Orders then publishes one logical `order.cancelled.v1` event asynchronously. Repeating the request returns
-        the saved CANCELLED order, with no further stock or event changes.
+        This operation takes no request body. Orders durably accepts cancellation and attempts to release the
+        entire reservation through Inventory. Orders saves CANCELLED and queues one logical `order.cancelled.v1`
+        event after Inventory confirms the release. If the request cannot confirm the release, Orders continues
+        retrying in the background, including after an Orders restart. Use GET /api/orders/{orderId} to track progress.
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: Order is CANCELLED and its reservation has been released.
+          description: Order is CANCELLED and its reservation has been released, including on a repeat request after completion.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '202':
+          description: Order is CANCELLATION_PENDING. Orders has accepted the cancellation and will finish it automatically.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
@@ -181,11 +188,6 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
         '409':
           description: 'The order was never confirmed (`type: urn:msa-v0:problem:order-not-cancellable`).'
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-        '503':
-          description: 'Inventory did not confirm the release (`type: urn:msa-v0:problem:inventory-unavailable`). Retry cancellation.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -239,12 +241,13 @@ components:
         orderId: { type: string, format: uuid }
         status:
           type: string
-          enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLED]
+          enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLATION_PENDING, CANCELLED]
           description: |
             PENDING   - stored, reservation in progress
             CONFIRMED - all items reserved, order.created.v1 published (asynchronously)
             REJECTED  - Inventory refused the reservation, nothing reserved
             FAILED    - Inventory unreachable, outcome unknown
+            CANCELLATION_PENDING - cancellation accepted, awaiting confirmation of the reservation release
             CANCELLED - reservation released, order.cancelled.v1 published (asynchronously)
         rejectionReason:
           type: [string, 'null']

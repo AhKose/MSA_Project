@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,21 +91,27 @@ class OrderServiceTest {
     }
 
     @Test
-    void cancellationCanBeRetriedWhenInventoryDoesNotConfirmRelease() {
+    void unknownReleaseOutcomeStaysPendingUntilRecoveryConfirmsIt() {
         UUID orderId = UUID.randomUUID();
         Instant createdAt = Instant.now();
         var lines = List.of(new Order.OrderLine("KB-001", 2), new Order.OrderLine("MS-002", 1));
         var confirmed = new Order(orderId, OrderStatus.CONFIRMED, null, createdAt, createdAt, lines);
-        when(orders.findByIdForUpdate(orderId)).thenReturn(Optional.of(confirmed));
+        var pending = new Order(orderId, OrderStatus.CANCELLATION_PENDING, null, createdAt, createdAt, lines);
+        when(orders.findByIdForUpdate(orderId)).thenReturn(Optional.of(confirmed), Optional.of(pending));
+        when(orders.findPendingCancellationIds()).thenReturn(List.of(orderId));
         when(inventory.release(orderId)).thenThrow(new InventoryUnavailableException("timeout", null)).thenReturn(lines);
 
-        assertThatThrownBy(() -> service.cancel(orderId)).isInstanceOf(InventoryUnavailableException.class);
-        verify(orders, never()).updateStatus(any(), any(), any(), any());
+        Order accepted = service.cancel(orderId);
+        assertThat(accepted.status()).isEqualTo(OrderStatus.CANCELLATION_PENDING);
+        verify(orders).updateStatus(orderId, OrderStatus.CANCELLATION_PENDING, null, accepted.updatedAt());
+        assertThat(service.cancel(orderId)).isEqualTo(pending);
+        verify(inventory).release(orderId);
+        verify(orders, never()).updateStatus(eq(orderId), eq(OrderStatus.CANCELLED), isNull(), any());
         verify(outbox, never()).insert(any());
 
-        Order cancelled = service.cancel(orderId);
-        assertThat(cancelled.status()).isEqualTo(OrderStatus.CANCELLED);
-        verify(orders).updateStatus(orderId, OrderStatus.CANCELLED, null, cancelled.updatedAt());
+        service.recoverPendingCancellations();
+        verify(inventory, times(2)).release(orderId);
+        verify(orders).updateStatus(eq(orderId), eq(OrderStatus.CANCELLED), isNull(), any());
         verify(outbox).insert(any());
     }
 

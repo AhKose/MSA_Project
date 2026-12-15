@@ -85,7 +85,7 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: orders_svc
       RABBITMQ_PASSWORD: orders_rabbit_pw
-      INVENTORY_BASE_URL: http://inventory:8080
+      INVENTORY_BASE_URL: ${INVENTORY_BASE_URL:-http://inventory:8080}
     depends_on:
       postgres:
         condition: service_healthy

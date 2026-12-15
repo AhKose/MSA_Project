@@ -56,10 +56,14 @@ class OrderCancellationSmokeTest {
 
             var first = executor.submit(() -> Api.post(cancelPath));
             var second = executor.submit(() -> Api.post(cancelPath));
-            Api.Response cancelled = first.get();
-            assertThat(cancelled.status()).as("first cancellation: %s", cancelled.raw()).isEqualTo(200);
-            assertThat(second.get().status()).isEqualTo(200);
-            assertThat(second.get().body()).isEqualTo(cancelled.body());
+            var responses = java.util.List.of(first.get(), second.get());
+            assertThat(responses).allSatisfy(response -> {
+                assertThat(response.status()).isIn(200, 202);
+                assertThat(response.body().path("status").asText())
+                        .isEqualTo(response.status() == 200 ? "CANCELLED" : "CANCELLATION_PENDING");
+            });
+            Api.Response cancelled = responses.stream().filter(response -> response.status() == 200)
+                    .findFirst().orElseThrow();
             assertThat(Api.post(cancelPath).body()).isEqualTo(cancelled.body());
             assertThat(cancelled.body().path("status").asText()).isEqualTo("CANCELLED");
             assertThat(cancelled.body().path("items")).isEqualTo(created.body().path("items"));

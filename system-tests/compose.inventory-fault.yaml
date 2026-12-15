@@ -1,0 +1,12 @@
+services:
+  orders:
+    environment:
+      INVENTORY_BASE_URL: http://inventory-fault-proxy:8080
+    depends_on:
+      inventory-fault-proxy:
+        condition: service_started
+  inventory-fault-proxy:
+    image: python:3.12-alpine
+    volumes:
+      - ./system-tests/inventory_fault_proxy.py:/fixture/inventory_fault_proxy.py:ro
+    command: ["python", "/fixture/inventory_fault_proxy.py"]
