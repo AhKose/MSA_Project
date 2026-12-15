@@ -93,14 +93,23 @@ final class Api {
     }
 
     static Response checkout(Map<String, Integer> skuToQuantity, Contact c) {
+        return checkout(skuToQuantity, c, null);
+    }
+
+    /** @param deliveryOption top-level {@code deliveryOption} member; null omits it (as clients before T3 do) */
+    static Response checkout(Map<String, Integer> skuToQuantity, Contact c, Object deliveryOption) {
         List<Map<String, Object>> items = skuToQuantity.entrySet().stream()
                 .map(e -> Map.<String, Object>of("sku", e.getKey(), "quantity", e.getValue()))
                 .toList();
-        return post("/api/checkout", Map.of(
+        Map<String, Object> body = new HashMap<>(Map.of(
                 "items", items,
                 "customer", Map.of("name", c.name(), "email", c.email()),
                 "deliveryAddress", Map.of("line1", c.line1(), "line2", "", "city", c.city(),
                         "postalCode", c.postalCode(), "country", c.country())));
+        if (deliveryOption != null) {
+            body.put("deliveryOption", deliveryOption);
+        }
+        return post("/api/checkout", body);
     }
 
     static Map<String, Stock> stock() {
@@ -125,10 +134,23 @@ final class Api {
 
     /** Bounded polling until a notification exists for the order; returns it. */
     static JsonNode awaitNotification(UUID orderId) {
-        return Await.until("ORDER_CONFIRMED notification for order " + orderId,
+        // Orders publishes order.created v1 and v2; the single confirmation is complete once v2 has been processed
+        // (it then carries the delivery option). Waiting for that keeps later equality checks free of races.
+        return awaitNotification(orderId, true);
+    }
+
+    /** @param withDeliveryOption wait until the confirmation carries a delivery option (order.created.v2 processed) */
+    static JsonNode awaitNotification(UUID orderId, boolean withDeliveryOption) {
+        return Await.until("ORDER_CONFIRMED notification" + (withDeliveryOption ? " with delivery option" : "")
+                        + " for order " + orderId,
                 () -> {
-                    JsonNode list = notificationsFor(orderId);
-                    return list.isEmpty() ? null : list.get(0);
+                    for (JsonNode n : notificationsFor(orderId)) {
+                        if ("ORDER_CONFIRMED".equals(n.path("type").asText())
+                                && (!withDeliveryOption || n.path("deliveryOption").isTextual())) {
+                            return n;
+                        }
+                    }
+                    return null;
                 });
     }
 

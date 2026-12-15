@@ -3,6 +3,7 @@
 | Event | Version | Producer | Exchange (type) | Routing key | Schema | Example |
 |---|---|---|---|---|---|---|
 | `order.created` | 1 | Orders | `orders.events` (topic, durable) | `order.created.v1` | [order-created.v1.schema.json](order-created.v1.schema.json) | [order-created.v1.example.json](order-created.v1.example.json) |
+| `order.created` | 2 | Orders | `orders.events` (topic, durable) | `order.created.v2` | [order-created.v2.schema.json](order-created.v2.schema.json) | [order-created.v2.example.json](order-created.v2.example.json) |
 | `order.cancelled` | 1 | Orders | `orders.events` (topic, durable) | `order.cancelled.v1` | [order-cancelled.v1.schema.json](order-cancelled.v1.schema.json) | [order-cancelled.v1.example.json](order-cancelled.v1.example.json) |
 
 ## Routing
@@ -13,6 +14,10 @@ Orders --(outbox relay, publisher confirms)--> exchange orders.events (topic, vh
         └── binding "order.created.v1" ──> queue notifications.order-created.v1 (quorum) ──> Notifications
                                               └─ rejected / unreadable messages
                                                  ──> exchange notifications.dlx ──> queue notifications.order-created.v1.dlq
+    routing key order.created.v2   (published together with v1 for every confirmed order)
+        └── binding "order.created.v2" ──> queue notifications.order-created.v2 (quorum) ──> Notifications
+                                              └─ rejected / unreadable messages
+                                                 ──> exchange notifications.dlx ──> queue notifications.order-created.v2.dlq
     routing key order.cancelled.v1
         └── binding "order.cancelled.v1" ──> queue notifications.order-cancelled.v1 (quorum) ──> Notifications
                                                 └─ rejected / unreadable messages
@@ -40,6 +45,74 @@ The version appears in three places, and all three must agree:
 The same rules apply to `order.cancelled` v1: routing key `order.cancelled.v1`, AMQP `type = order.cancelled.v1`,
 headers `event-type = order.cancelled` and `event-version = 1`, `message_id = <eventId>`, `content_type = application/json`,
 and payload `"eventType": "order.cancelled"`, `"eventVersion": 1`.
+
+And to `order.created` v2: routing key `order.created.v2`, AMQP `type = order.created.v2`, headers
+`event-type = order.created` and `event-version = 2` (a number, like `1` for v1), `message_id = <v2 eventId>`,
+`content_type = application/json`, payload `"eventVersion": 2`.
+
+## order.created v1 and v2 side by side (delivery option, rolling upgrades)
+
+Checkout gained a delivery option (`STANDARD` or `EXPRESS`). Adding a *required* field would break the closed v1 schema
+and the consumers that rely on it, so the option travels in a new major version, `order.created.v2`.
+**Orders publishes both versions for every confirmed order:**
+
+- Both rows are written to the outbox **in the transaction that confirms the order**, i.e. only after Inventory reserved
+  all items. Rejected and failed orders publish neither version.
+- They are **two logical events about the same order**: same `data.orderId`, `status`, `createdAt`, `items`,
+  `occurredAt` and `producer`, but **different `eventId`s** (each is also its message's `message_id`). Each version is
+  published exactly once per order (at-least-once delivery, de-duplicated by consumers).
+- **v1 is byte-for-byte the format it always was.** Same schema, body, routing key and AMQP metadata, and no delivery option.
+- **v2 = v1 + `data.deliveryOption`** (required, `STANDARD` | `EXPRESS`) and `eventVersion: 2`. It has the same closed
+  envelope and items, and no other new fields. As in v1 there are no contact or address details.
+- `POST /api/orders` (no checkout) publishes `deliveryOption: "STANDARD"`.
+
+```json
+{
+  "eventId": "6f1c2a8e-3b0d-4f61-9a55-0c2d7e9b4a11",
+  "eventType": "order.created",
+  "eventVersion": 2,
+  "occurredAt": "2026-12-15T10:15:30Z",
+  "producer": "orders",
+  "data": {
+    "orderId": "0b9e7d52-8c4f-4e1a-b7d3-5f2a6c9e1d84",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-15T10:15:30Z",
+    "items": [{"sku": "KB-001", "quantity": 1}],
+    "deliveryOption": "EXPRESS"
+  }
+}
+```
+
+### How Notifications combines them
+
+Notifications consumes both: `OrderCreatedListener` (v1, unchanged) on `notifications.order-created.v1` and
+`OrderCreatedV2Listener` on `notifications.order-created.v2`. The two queues have no relative order, so either version
+can arrive first, and both can be processed at the same time. **There is exactly one `ORDER_CONFIRMED` notification per
+order**, enforced by a unique partial index (`order_id WHERE type = 'ORDER_CONFIRMED'`). Each listener writes with a single
+atomic statement against that index:
+
+| Arrives | v1 listener | v2 listener | Result |
+|---|---|---|---|
+| v1 first, then v2 | inserts the confirmation (no delivery option) | updates **that row**: `deliveryOption`, message `… Delivery: Express.` | one record; keeps the id, `eventId` (v1) and `createdAt` of the first write |
+| v2 first, then v1 | does nothing (`ON CONFLICT DO NOTHING`) | inserts the confirmation with delivery option | one record with the delivery option (`eventId` = v2) |
+| v1 or v2 again (re-delivery) | does nothing | writes the same values again | the same single record, unchanged |
+| both at the same time | | | PostgreSQL serialises the two writes on the index, so the result is as above |
+| only v1 (older Orders) | inserts the confirmation | — | one record, `deliveryOption: null` |
+
+The notification's `eventId` is the event that created it, v1 or v2, whichever was processed first.
+
+### Rolling upgrade
+
+Orders and Notifications can be upgraded in either order:
+
+- **New Orders, old Notifications.** The old service consumes v1 as before. v2 messages wait, durably, in
+  `notifications.order-created.v2`, which `definitions.json` declares and binds even when no consumer runs. When the new
+  Notifications starts, it works through that backlog and enriches the existing confirmations. This was checked against the
+  real T2 Notifications image.
+- **Old Orders, new Notifications.** Only v1 arrives. The new service creates the usual confirmation, without a delivery
+  option, exactly as before.
+- v1 can be retired later. Once no v1 consumer remains, Orders stops publishing v1 and the v1 binding is removed
+  (not part of this change).
 
 ## order.cancelled v1 (full cancellation)
 
@@ -99,6 +172,8 @@ request (`200`) or later by the recovery job (`202` first). `occurredAt` is the 
 Storefront checkout (`POST /api/checkout`) publishes exactly the same v1 event as `POST /api/orders`.
 The customer's name, email and delivery address stay in the Orders database and are **not** part of the payload.
 `OrderCreatedEventContractTest.checkoutEventCarriesNoContactDetails` checks this against the payload actually published.
+The same holds for v2. Its only addition is the delivery option, and `OrderCreatedV2EventContractTest` checks that
+neither version carries contact or address data.
 
 ## Evolution rules
 
@@ -106,8 +181,9 @@ The customer's name, email and delivery address stay in the Orders database and 
   (the Notifications reader does). The checked-in schema uses `additionalProperties: false` so that the
   producer cannot drift silently. Any new field must be added to the schema in the same change.
   The next section explains why a closed schema and tolerant consumers do not contradict each other.
-- Breaking changes (removing or renaming a field, changing its type or meaning) create `order.created.v2`
-  with a new schema file. During migration Orders publishes v1 and v2 side by side, until no v1 binding remains.
+- Breaking changes (removing or renaming a field, changing its type or meaning, **adding a required field**) create
+  a new major version with a new schema file. During migration Orders publishes both side by side, until no binding for
+  the old version remains. `order.created.v2` (required `deliveryOption`) is the first such case. See the section above.
 
 ## Schema conformance vs consumer compatibility
 
@@ -199,6 +275,18 @@ For `order.cancelled.v1`:
 | `OrderCancelledEventContractTest` (black-box, queue `smoke.order-cancelled.<random>`) | the published payload conforms; AMQP properties; released quantities; `occurredAt` = order `updatedAt`; a repeated cancel publishes no second event; a **byte-for-byte re-publication** of the captured message (same `message_id`/`eventId`) creates no second notification |
 | `OrderCancellationSmokeTest` (black-box) | `200`/`404`/`409`/`400`, exact stock restoration, untouched other reservations, idempotent repeat, six concurrent requests (`200`/`202`) releasing once |
 | `CancellationRecoverySmokeTest` (black-box, `inventory` stopped / `inventory-faults` proxy) | for both failure modes, no event while pending, then exactly one conformant event with the released quantities and correct AMQP properties after automatic recovery |
+
+For `order.created` v2 and the v1/v2 combination:
+
+| Check | Proves |
+|---|---|
+| `OrderCreatedEventV2SchemaTest` (Orders unit test) | v2 serializer output conforms for both options; v1 output is unchanged (same fields, same order, no delivery option); v1 and v2 of one order differ only in `eventId`, `eventVersion` and `deliveryOption`; the v2 schema is closed and requires a valid option; a v2 payload is not valid v1 |
+| `CheckoutDeliveryOptionTest`, `OrderServiceTest`, `CheckoutTest` (Orders unit tests) | a confirmation writes exactly one v1 and one v2 outbox row, with distinct IDs, same aggregate, no contact data |
+| `OrderConfirmationEventsIntegrationTest` (Orders, real PostgreSQL) | stored option; v1 + v2 outbox rows per confirmed order; `STANDARD` for `POST /api/orders`; no event for rejected orders |
+| `OrderCreatedV2ListenerTest` (Notifications unit test) | the v2 example becomes an upsert with the readable option; invalid version, type or option is rejected without requeue; the unchanged v1 consumer still accepts v1 and rejects v2 |
+| `ConfirmationCompatibilityIntegrationTest` (Notifications, real PostgreSQL, real listeners) | v1→v2 enriches the same record (id, eventId, createdAt kept); v2→v1 keeps the option; re-deliveries of either change nothing; v1 only gives one plain record; 40 orders with v1, v2 and a v1 duplicate processed concurrently end in one enriched record each |
+| `OrderCreatedV2EventContractTest` (black-box, two test queues) | per confirmed order exactly one v1 (v1 schema) and one v2 (v2 schema), same order facts, distinct IDs, documented AMQP metadata including numeric `event-version`; nothing for a rejected order |
+| `ConfirmationCompatibilitySmokeTest` (black-box, events published through the real broker) | the running Notifications service: v1 only, v1→v2, v2→v1 and re-deliveries all give one confirmation with the expected option and message |
 
 The re-publication uses the local development `admin` broker user (`-Drabbitmq.adminUser`, `-Drabbitmq.adminPassword`).
 The `smoke_observer` user may not write to `orders.events`.

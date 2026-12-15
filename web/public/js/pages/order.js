@@ -55,6 +55,8 @@ function renderOrder(order) {
   $('order-title').textContent = s.title;
   $('order-id').textContent = order.orderId;
   $('order-created').textContent = formatDateTime(order.createdAt);
+  // Stored by Orders since checkout offered a choice; hidden if an older Orders does not return it.
+  showDeliveryOption('order-delivery-option', order.deliveryOption);
   const status = $('order-status');
   status.textContent = order.status;
   status.className = `badge badge-${s.tone}`;
@@ -83,12 +85,28 @@ function renderOrder(order) {
   }
 }
 
+const DELIVERY_LABELS = { STANDARD: 'Standard', EXPRESS: 'Express' };
+
+function showDeliveryOption(testid, option) {
+  const label = DELIVERY_LABELS[option];
+  $(testid).textContent = label || '';
+  $(testid).hidden = !label;
+  $(`${testid}-label`).hidden = !label;
+}
+
 function fillNotification(prefix, n) {
   $(`${prefix}-message`).textContent = n.message;
   $(`${prefix}-type`).textContent = n.type;
   $(`${prefix}-order-id`).textContent = n.orderId;
   $(`${prefix}-created`).textContent = formatDateTime(n.createdAt);
+  // The confirmation carries the delivery option once Notifications has processed order.created.v2.
+  if (prefix === 'notification') showDeliveryOption('notification-delivery-option', n.deliveryOption);
 }
+
+// A confirmation can first appear without its delivery option (order.created.v1 processed before v2) and is then
+// enriched in place. Keep polling that long; with an older Orders that publishes only v1 it never comes, so stop
+// quietly after ENRICH_POLLS more polls.
+const ENRICH_POLLS = 10;
 
 // Confirmed orders show their ORDER_CONFIRMED notification. Cancelled (or cancelling) orders keep showing it and
 // also show, or wait for, their ORDER_CANCELLED notification. Each one has its own pending state until the
@@ -110,6 +128,7 @@ async function pollNotifications() {
     none.hidden = true;
   };
   render(false);
+  let plainSince = null; // poll at which a confirmation without delivery option was first seen
   for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
     const res = await api.notificationsForOrder(orderId);
     if (mine !== polling) return;
@@ -118,11 +137,14 @@ async function pollNotifications() {
       confirmed = res.body.find((n) => n.type === 'ORDER_CONFIRMED') || confirmed;
       cancelled = res.body.find((n) => n.type === 'ORDER_CANCELLED') || cancelled;
       render(false);
-      if (confirmed && (!wantCancellation || cancelled)) return;
+      if (confirmed && !confirmed.deliveryOption && plainSince === null) plainSince = attempt;
+      const confirmationDone = confirmed && (confirmed.deliveryOption || attempt - plainSince >= ENRICH_POLLS);
+      if (confirmationDone && (!wantCancellation || cancelled)) return;
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
-  render(true);
+  // Warn only about notifications that are missing; a confirmation without delivery option is complete enough.
+  render(!confirmed || (wantCancellation && !cancelled));
 }
 
 function showNoNotification(status) {

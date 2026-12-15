@@ -187,8 +187,8 @@ They are regenerated against the running stack with `./mvnw -f system-tests/pom.
 | 4. Validation | *Proceed to checkout*, enter `ada@example` as email, *Place order* | Field errors returned by the **Orders** service, shown next to each field | [desktop](docs/screenshots/desktop-4-checkout-validation.png) · [narrow](docs/screenshots/mobile-4-checkout-validation.png) |
 | 5. Stock changed | Meanwhile someone else buys a cable organizer (see below), then *Place order* with valid details | "Cable organizer: you asked for 3, only 2 are available now." Nothing was reserved, and the cart and form are kept. | [desktop](docs/screenshots/desktop-5-checkout-insufficient-stock.png) · [narrow](docs/screenshots/mobile-5-checkout-insufficient-stock.png) |
 | 6. Correct | *Review cart*, then *Change to 2* | Cart corrected | [desktop](docs/screenshots/desktop-6-cart-corrected.png) · [narrow](docs/screenshots/mobile-6-cart-corrected.png) |
-| 7. Confirm | Check out again | Redirect to **`/orders/{orderId}`**: order ID, items, quantities, status `CONFIRMED`; a **pending** state until the notification exists | [desktop](docs/screenshots/desktop-7-order-pending-notification.png) · [narrow](docs/screenshots/mobile-7-order-pending-notification.png) |
-| 8. Notification | Wait (normally < 1 s) | The notification returned by the Notifications API; the cart is now empty | [desktop](docs/screenshots/desktop-8-order-confirmed.png) · [narrow](docs/screenshots/mobile-8-order-confirmed.png) |
+| 7. Confirm | Check out again (delivery option **Standard** is preselected; choose **Express** if you like) | Redirect to **`/orders/{orderId}`**: order ID, items, quantities, **delivery option**, status `CONFIRMED`; a **pending** state until the notification exists | [desktop](docs/screenshots/desktop-7-order-pending-notification.png) · [narrow](docs/screenshots/mobile-7-order-pending-notification.png) |
+| 8. Notification | Wait (normally < 1 s) | The notification returned by the Notifications API, with the delivery option ("Delivery: Express.") once `order.created.v2` has been processed; the cart is now empty | [desktop](docs/screenshots/desktop-8-order-confirmed.png) · [narrow](docs/screenshots/mobile-8-order-confirmed.png) |
 | 9. Reopen | Copy the `/orders/{orderId}` URL into another browser | The same order page, built only from the URL | [empty cart](docs/screenshots/desktop-9-cart-empty.png) |
 | 10. Cancel | On the order page of a `CONFIRMED` order, *Cancel order*, then *Yes, cancel order* (*Keep order* changes nothing) | Status `CANCELLED`. Every item is back in stock (catalog availability goes up again). The confirmation notification stays, and an `ORDER_CANCELLED` notification appears below it, with a pending state until it arrives. The cancel action is no longer offered. If Inventory is down at that moment, the page shows `CANCELLATION_PENDING` / "Cancellation in progress" instead, and turns into the cancelled state by itself once Inventory is back. | (no screenshot yet) |
 
@@ -207,8 +207,8 @@ order page shows the notification as soon as it has been processed.
 | Service | Responsibility | Owns (database) | Public API ([OpenAPI](contracts/openapi)) | Talks to |
 |---|---|---|---|---|
 | **Inventory** | Product records (name, **description, image path, alt text**), stock, reservations **and their release** | `products`, `reservations`, `reservation_items` | `GET /api/products[/{sku}]`, `GET /api/reservations/{orderId}`; internal: `POST /api/reservations`, **`POST /api/reservations/{orderId}/release`**, `PUT /api/products` | nobody (it is called) |
-| **Orders** | Order creation, **checkout with contact and delivery details**, order status, **full cancellation**, event publication | `orders`, `order_items`, **`order_delivery_details`**, **`order_cancellations`**, `outbox` | `POST /api/orders` (unchanged), **`POST /api/checkout`**, `GET /api/orders/{orderId}`, **`POST /api/orders/{orderId}/cancel`** | Inventory (sync HTTP), RabbitMQ (publishes `order.created.v1`, **`order.cancelled.v1`**) |
-| **Notifications** | Consumes `order.created.v1` and **`order.cancelled.v1`**, exposes the in-app notifications | `notifications` | `GET /api/notifications?orderId=`, `GET /api/notifications/{id}` | RabbitMQ |
+| **Orders** | Order creation, **checkout with contact and delivery details**, order status, **full cancellation**, event publication | `orders`, `order_items`, **`order_delivery_details`**, **`order_cancellations`**, `outbox` | `POST /api/orders` (unchanged), **`POST /api/checkout`** (optional **`deliveryOption`**), `GET /api/orders/{orderId}`, **`POST /api/orders/{orderId}/cancel`** | Inventory (sync HTTP), RabbitMQ (publishes `order.created.v1` **and `order.created.v2`**, **`order.cancelled.v1`**) |
+| **Notifications** | Consumes `order.created.v1`, **`order.created.v2`** (one confirmation per order, enriched with the delivery option) and **`order.cancelled.v1`**, exposes the in-app notifications | `notifications` | `GET /api/notifications?orderId=`, `GET /api/notifications/{id}` | RabbitMQ |
 | **web** (nginx) | Storefront pages, static assets (CSS, JS, product images), same-origin routing to the APIs | none (only the browser cart, see below) | pages, `/api/*` proxy | all three, via HTTP |
 
 ### What changed for the storefront iteration
@@ -246,10 +246,14 @@ order page shows the notification as soon as it has been processed.
 1. The cart page shows current availability **for information only**. It warns ("Only 2 available right now")
    and offers a one-click correction, but it does not block checkout.
 2. `POST /api/checkout` → Orders validates the body (`400` with `fieldErrors`, nothing stored), stores the order as `PENDING`
-   together with its delivery details, and calls `POST /api/reservations` on Inventory.
+   together with its delivery details and **delivery option**, and calls `POST /api/reservations` on Inventory.
+   The optional top-level `deliveryOption` is `STANDARD` (default, also when omitted) or `EXPRESS`. Any other value is a `400`
+   on the field `deliveryOption`, before anything is stored or reserved. The checkout page offers **Standard**
+   (preselected) and **Express**. `POST /api/orders` always uses `STANDARD`. `GET /api/orders/{id}` returns `deliveryOption`.
 3. **Inventory decides**: in one transaction it locks the product rows (`SELECT … FOR UPDATE`, SKU order), checks every line,
    and only then decrements stock and records the reservation. A shortage on any line means **no partial reservation**.
-4. Confirmed → `201`, outbox event `order.created.v1`. The browser clears the cart and navigates to `/orders/{orderId}`.
+4. Confirmed → `201`, outbox events `order.created.v1` and `order.created.v2` (same transaction). The browser clears the cart
+   and navigates to `/orders/{orderId}`, which shows the delivery option.
    Rejected → `409` with `shortages`. The browser keeps the cart and the form and explains each shortage with the product name.
 5. The order page polls `GET /api/notifications?orderId=` (1 s interval, at most 90 attempts) and shows a pending state
    until the notification exists. Temporary `502`s while Notifications restarts keep it pending.
@@ -333,9 +337,21 @@ same lines, without changing stock. Once answers get through again, the next ret
 
 ### Event contracts
 
-`order.created` **v1** (unchanged) and `order.cancelled` **v1** go to topic exchange `orders.events` with routing keys
-`order.created.v1` and `order.cancelled.v1`. The version appears in the routing-key suffix, the AMQP `type` property and
-`event-version` header, and the payload's `eventVersion`. Both schemas are closed. See [`contracts/events/README.md`](contracts/events/README.md).
+`order.created` **v1** (unchanged), `order.created` **v2** and `order.cancelled` **v1** go to topic exchange `orders.events`
+with routing keys `order.created.v1`, `order.created.v2` and `order.cancelled.v1`. The version appears in the routing-key suffix,
+the AMQP `type` property and `event-version` header, and the payload's `eventVersion`. All schemas are closed.
+See [`contracts/events/README.md`](contracts/events/README.md).
+
+**Delivery option and rolling upgrades.** v2 is v1 plus the required `data.deliveryOption`. For every confirmed order,
+Orders publishes **one v1 and one v2** with distinct event IDs, in the confirming transaction. Notifications keeps **exactly
+one `ORDER_CONFIRMED` per order**. The first version to arrive creates it, and v2 adds the delivery option to that same record
+(message `… Delivery: Express.`, field `deliveryOption`). A later v1 or any re-delivery changes nothing. A unique partial index
+plus one atomic statement per listener make this hold for both arrival orders and for concurrent processing.
+The two services can be upgraded in either order:
+
+- *New Orders, old Notifications*: v1 is handled as before, and v2 waits in its durable queue until the new Notifications
+  processes it and enriches the record. This was verified with the real T2 Notifications image.
+- *Old Orders, new Notifications*: only v1 arrives, giving one confirmation without a delivery option.
 
 ## 5. Web layer
 
@@ -375,16 +391,19 @@ each action, so they can be repeated against the same stack or a fresh one. A fa
 assertion is labelled. Reports go to `system-tests/target/surefire-reports/`. Browser tests also save one screenshot
 per test in `system-tests/target/test-artifacts/`.
 
-**Smoke suite** (`@Tag("smoke")`, 30 checks; it stops and restarts containers, so it takes about 2 minutes):
+**Smoke suite** (`@Tag("smoke")`, 45 checks; it stops and restarts containers, so it takes about 3 minutes):
 
 | Test | Covers |
 |---|---|
+| `DeliveryOptionSmokeTest` (8) | checkout with `STANDARD` / `EXPRESS` → `201`, `deliveryOption` on the response and on `GET`, stock reserved as before, one confirmation with the option and `… Delivery: Standard/Express.`; omitted → `STANDARD`; legacy `POST /api/orders` → `CONFIRMED`, `STANDARD`; `OVERNIGHT`, `express`, `""`, `" EXPRESS"`, a number and an object → `400` (`fieldErrors` on `deliveryOption`), no order, stock unchanged |
+| `OrderCreatedV2EventContractTest` (4) | two exclusive test queues (`order.created.v1`, `order.created.v2`): per confirmed order exactly one v1 (v1 schema, no option) and one v2 (v2 schema, chosen option), same order facts, distinct event IDs, AMQP `type`/`message_id`/`content_type`/headers with numeric `event-version`, no contact data; a rejected order publishes neither; v2 example valid |
+| `ConfirmationCompatibilitySmokeTest` (3) | events published through the real broker (admin user) for synthetic orders, processed by the running Notifications: v1 only (older Orders) → one plain confirmation; v1 → v2 → same record enriched (id, eventId, createdAt kept); v2 → v1 → option kept; re-deliveries of either version leave the single record unchanged (FIFO sentinels, no sleeps) |
 | `CancellationRecoverySmokeTest` (2) | **Inventory stopped:** cancel → `202` `CANCELLATION_PENDING` (existing shape), lookup shows it, retry → `202`; Orders restarted while Inventory is still down → still pending, retry → `202`, no event, no notification; Inventory started, no new request → `CANCELLED`. **Release answer lost** (Orders pointed at `inventory-faults` via `ORDERS_INVENTORY_BASE_URL`): `202`, Inventory's reservation `RELEASED` and stock moved, still pending through several lost retries with stock moved **once**, no event; Orders back on the real URL (recreated) → `CANCELLED`. Both: exact per-SKU stock change once, request after completion → `200` same order, one `ORDER_CANCELLED` notification, `ORDER_CONFIRMED` kept, exactly one schema-valid `order.cancelled.v1` with the right items and AMQP properties (sentinel). Restores the stack afterwards. |
 | `OrderCancellationSmokeTest` (4) | `POST /api/orders/{id}/cancel` → `200` `CANCELLED` in the existing order shape, and `GET` shows it; exact stock restoration per SKU (`available` +n, `reserved` −n), other products and another order's reservation untouched, reservation `RELEASED`; `ORDER_CANCELLED` notification with the order ID, `ORDER_CONFIRMED` kept; repeat → `200`, same body, no stock change, no second notification (sentinel); six concurrent cancels → `200` (the winner) or `202` (arrived while pending), one release; `404` unknown, `409` rejected order, `400` malformed ID |
 | `OrderCancelledEventContractTest` (3) | separate exclusive queue on `order.cancelled.v1`; published payload validates against the closed schema; AMQP properties; released quantities; no second event after a repeated cancel; a byte-for-byte re-publication (same `eventId`) creates no second notification; checked-in example is valid |
 | `OrderFlowSmokeTest` (4) | v0 `POST /api/orders`: confirmed multi-item order with exact stock deltas, reservation and notification; insufficient stock → `409`, no partial reservation, no notification (checked with a sentinel order, not a sleep); persistence across `docker compose restart` of the three services; `400`/`422`/`404`/`403` |
 | `StorefrontApiSmokeTest` (5) | catalog fields and served images for every product; `POST /api/checkout` → `201`, delivery details present in the Orders database (queried as `orders_svc`) and absent from `GET /api/orders/{id}`; checkout validation → `400` with the six expected `fieldErrors` and unchanged stock; checkout insufficient stock → `409`, no reservation, `REJECTED`; storefront page URLs |
-| `OrderCreatedEventContractTest` (3) | a **separate** exclusive queue bound to `orders.events`/`order.created.v1`; the actually published payload validates against the v1 schema; AMQP properties; checkout events contain **no** contact or address data; checked-in example is valid |
+| `OrderCreatedEventContractTest` (3) | a **separate** exclusive queue bound to `orders.events`/`order.created.v1`; the actually published payload validates against the v1 schema; AMQP properties; checkout events contain **no** contact or address data; checked-in example is valid. Unchanged since v2 was added. |
 | `DataOwnershipSmokeTest` (9) | each service role can connect only to its own database |
 
 **Browser journeys** (`@Tag("browser")`, Playwright, headless Chromium, bounded auto-retrying assertions):
@@ -398,6 +417,8 @@ per test in `system-tests/target/test-artifacts/`.
 | `pendingNotificationState` | with Notifications stopped, the order page shows the pending state; after `up --wait notifications` the notification appears |
 | `cancelOrderFromDetailPage` | order page → *Cancel order* → *Keep order* changes nothing → *Cancel order* → *Yes, cancel order*: `POST …/cancel` `200`, status `CANCELLED`, cancel action gone, `ORDER_CANCELLED` notification with the same order ID **and** the `ORDER_CONFIRMED` one; exact stock restoration (+2 / +1, others untouched); reload shows the same |
 | `pendingCancellationCompletesWithoutResubmitting` | Inventory stopped → *Yes, cancel order* → `202`: status `CANCELLATION_PENDING`, "Cancellation in progress" notice, cancel action gone, cancellation notification pending, confirmation still shown; reload keeps that state; Inventory started, **no click** → page shows `CANCELLED` and the `ORDER_CANCELLED` notification; exactly one cancel request sent by the page; stock +2 once |
+| `expressDeliveryFromCheckoutToConfirmation` | checkout preselects **Standard**; choosing **Express** sends `deliveryOption: EXPRESS`; order page shows *Delivery: Express*; the confirmation notification shows *Express* and "Delivery: Express" once v2 is processed; same after reload; one notification |
+| `standardDeliveryIsTheDefault` | checkout without touching the choice → order and confirmation show *Standard*; `GET` returns `STANDARD` |
 
 Test settings (pass with `-D...`): `ui.baseUrl` (default `http://localhost:8080`), `rabbitmq.port` (default `5672`),
 `rabbitmq.adminUser`/`rabbitmq.adminPassword` (default `admin`/`admin_dev_pw`, only for the re-delivery check),
@@ -424,6 +445,7 @@ Test settings (pass with `-D...`): `ui.baseUrl` (default `http://localhost:8080`
 | 15 | **Each service is a separate Maven project** sharing the root Maven Wrapper | Independent builds with no shared code library. | Dockerfiles use the repository root as build context. |
 | 16 | **Cancellation: Inventory releases first (sync, idempotent), then Orders commits `CANCELLED` + outbox event with a compare-and-set** | Inventory stays the only writer of stock. The event exists only after a confirmed release, and repeated or concurrent requests produce exactly one release, event and notification. A separate queue per event type keeps the two flows independent. | — |
 | 17 | **Recoverable cancellation: accept durably first (`CANCELLATION_PENDING` + `order_cancellations` row), one inline release attempt, then `200` or `202`; a polling recovery job in Orders retries with backoff** | Neither an unavailable Inventory nor a lost answer can lose or duplicate a cancellation, and both survive an Orders restart. Inventory's idempotent release turns "did it happen?" into "ask again". No new endpoint or message is needed between the services. The caller still gets `200` in the normal case. | Clients must handle `202` and poll the order. Recovery waits for the next due retry (≤ 10 s after Inventory is back). A permanently failing release (e.g. Inventory lost the reservation) is retried forever and needs an operator (see §9). |
+| 18 | **Delivery option as `order.created.v2`, published next to an unchanged v1; one confirmation per order in Notifications, enriched in place** | A required field cannot be added to the closed v1 without breaking it. Two versions side by side let Orders and Notifications be upgraded independently. A unique partial index plus atomic insert/upsert statements make the arrival order and concurrency irrelevant, with no locks or coordination in application code. | Two events per confirmation (more broker traffic and outbox rows). Until a v2 consumer runs, v2 messages accumulate in their queue. The notification's `eventId` is whichever version was processed first. |
 
 ## 8. Configuration
 
@@ -456,6 +478,12 @@ PostgreSQL is not published on the host. Use `docker compose exec postgres psql 
   the same way and retries it every 10 s indefinitely, logging a warning each time. That includes a permanent `404`,
   which should not happen because a `CONFIRMED` order always has a reservation. There is no attempt limit, alert or
   dead-letter state. `order_cancellations.attempts` and `last_error` show such cases; an operator has to resolve them.
+- **v2 backlog during a rolling upgrade.** While an older Notifications runs, `order.created.v2` messages wait in
+  `notifications.order-created.v2` (durable, unmonitored). They are processed, and confirmations enriched, when the new
+  Notifications starts. Retiring v1 (stop publishing it, remove its binding) is a later step.
+- The delivery option is a label only. No price, delivery date or shipping behaviour depends on it, and it cannot be changed
+  after checkout. A confirmation created from v1 alone (older Orders) never gets a delivery option. The order page then
+  waits ~10 s for v2 and shows the confirmation without it.
 - The order page watches a pending cancellation until it completes, re-reading the order every 1–5 s, with no upper bound.
   Its notification wait stays bounded (≈90 s, then *Check again*) and restarts when the order becomes `CANCELLED`.
 - **No event evolution yet.** Checkout details are deliberately not in `order.created.v1`.
@@ -471,8 +499,8 @@ PostgreSQL is not published on the host. Use `docker compose exec postgres psql 
 compose.yaml                 stack definition (build, health checks, volumes, demo-data tool)
 pom.xml, mvnw, .mvn/         aggregator (not a parent) + Maven Wrapper (Maven 3.9.12)
 orders/ inventory/ notifications/   one Spring Boot service each: pom.xml, Dockerfile, src/
-contracts/openapi/           HTTP contracts (OpenAPI 3.1; Orders 1.3.0, Inventory 1.2.0, Notifications 1.1.0)
-contracts/events/            order.created v1 and order.cancelled v1 JSON Schemas, example payloads, routing & versioning
+contracts/openapi/           HTTP contracts (OpenAPI 3.1; Orders 1.4.0, Inventory 1.2.0, Notifications 1.2.0)
+contracts/events/            order.created v1 + v2 and order.cancelled v1 JSON Schemas, example payloads, routing & versioning
 infra/postgres/init/         per-service databases, roles, privileges
 infra/rabbitmq/              broker config, topology, users, permissions
 infra/faults/                fault proxy for tests and demos (compose profile "faults"): lost Inventory release answers

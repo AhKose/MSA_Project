@@ -17,6 +17,7 @@ import com.example.orders.inventory.InventoryClient;
 import com.example.orders.inventory.InventoryUnavailableException;
 import com.example.orders.inventory.ReservationOutcome;
 import com.example.orders.outbox.OrderCreatedEventV1;
+import com.example.orders.outbox.OrderCreatedEventV2;
 import com.example.orders.outbox.OutboxRepository;
 
 /**
@@ -24,8 +25,8 @@ import com.example.orders.outbox.OutboxRepository;
  * <ol>
  *   <li>persist the order as PENDING (so every attempt is traceable),</li>
  *   <li>ask Inventory to reserve all lines atomically (synchronous HTTP, idempotent per order ID),</li>
- *   <li>on success, set CONFIRMED and write order.created.v1 to the outbox in the same transaction;
- *       on refusal, set REJECTED and emit no event.</li>
+ *   <li>on success, set CONFIRMED and write order.created.v1 and order.created.v2 to the outbox in the same
+ *       transaction; on refusal, set REJECTED and emit no event.</li>
  * </ol>
  */
 @Service
@@ -57,8 +58,8 @@ public class OrderService {
 
     /**
      * Shared by {@code POST /api/orders} and checkout ({@code POST /api/checkout}). Delivery details, when given,
-     * are stored with the pending order in the same transaction. They stay in the Orders database and are
-     * never copied into order.created.v1.
+     * are stored with the pending order in the same transaction. Contact and address stay in the Orders database
+     * and are never copied into any event; only the delivery option goes into order.created.v2.
      */
     public Order create(List<Order.OrderLine> lines, DeliveryDetails delivery) {
         rejectDuplicateSkus(lines);
@@ -92,12 +93,17 @@ public class OrderService {
         return tx.execute(status -> {
             orders.updateStatus(orderId, OrderStatus.CONFIRMED, null, now());
             Order order = orders.findById(orderId).orElseThrow();
-            UUID eventId = UUID.randomUUID();
-            OrderCreatedEventV1 event = OrderCreatedEventV1.from(eventId, order);
-            outbox.insert(new OutboxRepository.OutboxMessage(eventId, orderId, OrderCreatedEventV1.EVENT_TYPE,
+            // Both versions of the confirmation, for the same order, in the confirming transaction: consumers on
+            // either version can be upgraded independently. Each version is its own logical event (own eventId).
+            UUID v1EventId = UUID.randomUUID();
+            outbox.insert(new OutboxRepository.OutboxMessage(v1EventId, orderId, OrderCreatedEventV1.EVENT_TYPE,
                     OrderCreatedEventV1.EVENT_VERSION, OrderCreatedEventV1.ROUTING_KEY,
-                    json.writeValueAsString(event), order.updatedAt()));
-            log.info("Order {} confirmed", orderId);
+                    json.writeValueAsString(OrderCreatedEventV1.from(v1EventId, order)), order.updatedAt()));
+            UUID v2EventId = UUID.randomUUID();
+            outbox.insert(new OutboxRepository.OutboxMessage(v2EventId, orderId, OrderCreatedEventV2.EVENT_TYPE,
+                    OrderCreatedEventV2.EVENT_VERSION, OrderCreatedEventV2.ROUTING_KEY,
+                    json.writeValueAsString(OrderCreatedEventV2.from(v2EventId, order)), order.updatedAt()));
+            log.info("Order {} confirmed ({} delivery)", orderId, order.deliveryOption());
             return order;
         });
     }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Orders API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Owned by the Orders service. Creates orders (v0 API and storefront checkout), exposes their status,
     and cancels confirmed orders in full.
@@ -11,6 +11,9 @@ info:
     Version 1.3.0 makes cancellation recover from a temporarily unavailable Inventory and from a lost Inventory
     response: it adds the order status `CANCELLATION_PENDING` and the `202` answer of the cancel operation, which
     replaces its `503` answer. The response body, order.cancelled.v1 and every other operation are unchanged.
+    Version 1.4.0 adds the optional `deliveryOption` (STANDARD | EXPRESS, default STANDARD) to `POST /api/checkout` and
+    `deliveryOption` to the Order representation; confirmed orders now publish order.created.v2 next to the unchanged
+    order.created.v1. Additive: existing clients that send no option keep working and get STANDARD.
     Creating an order synchronously reserves all items in Inventory (all-or-nothing).
     On success the order is CONFIRMED and the event `order.created.v1` is published
     asynchronously (see contracts/events). Rejected orders are stored with status REJECTED
@@ -80,9 +83,14 @@ paths:
       summary: Storefront checkout - create an order with contact and delivery details
       description: |
         Runs the same order creation workflow as `POST /api/orders` (same reservation in Inventory, same
-        statuses, same order.created.v1 event) and additionally validates and stores contact and delivery details.
-        These details are owned by Orders: they are not returned by `GET /api/orders/{orderId}`
-        and are not part of the order.created.v1 event.
+        statuses, same order.created.v1 and order.created.v2 events) and additionally validates and stores contact
+        and delivery details. Contact and address are owned by Orders: they are not returned by
+        `GET /api/orders/{orderId}` and are not part of any event.
+
+        `deliveryOption` (since 1.4.0) is optional: `STANDARD` or `EXPRESS`, exact and case-sensitive. Omitted (or
+        `null`) selects `STANDARD`, so existing clients keep working. Any other value, including the wrong JSON type,
+        is rejected with 400 before anything is stored or reserved. The chosen option is stored with the order,
+        returned as `deliveryOption` by `GET /api/orders/{orderId}` and published in order.created.v2.
         Rejected attempts (409/422) are stored as REJECTED orders, like `POST /api/orders`.
       requestBody:
         required: true
@@ -94,6 +102,7 @@ paths:
                 - { sku: KB-001, quantity: 2 }
               customer: { name: Ada Lovelace, email: ada@example.com }
               deliveryAddress: { line1: 1 Analytical Way, line2: '', city: London, postalCode: NW1 6XE, country: United Kingdom }
+              deliveryOption: EXPRESS
       responses:
         '201':
           description: Order confirmed, all items reserved, details stored.
@@ -105,7 +114,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '400':
-          description: Invalid items or contact/delivery details. Nothing is stored. `fieldErrors` names each invalid field.
+          description: |
+            Invalid items, contact/delivery details or delivery option. Nothing is stored or reserved. `fieldErrors` names
+            each invalid field, e.g. `{field: deliveryOption, message: Choose STANDARD or EXPRESS delivery}`.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -199,6 +210,7 @@ paths:
               example:
                 orderId: a15315a7-fa2b-4072-83c9-5935d82a2677
                 status: CANCELLED
+                deliveryOption: STANDARD
                 rejectionReason: null
                 createdAt: '2026-12-01T09:58:12.481233Z'
                 updatedAt: '2026-12-01T10:00:00Z'
@@ -221,6 +233,7 @@ paths:
               example:
                 orderId: a15315a7-fa2b-4072-83c9-5935d82a2677
                 status: CANCELLATION_PENDING
+                deliveryOption: STANDARD
                 rejectionReason: null
                 createdAt: '2026-12-01T09:58:12.481233Z'
                 updatedAt: '2026-12-01T09:59:58.120415Z'
@@ -294,10 +307,15 @@ components:
             city: { type: string, minLength: 1, maxLength: 100 }
             postalCode: { type: string, pattern: '^\s*[A-Za-z0-9][A-Za-z0-9 -]{1,11}\s*$' }
             country: { type: string, minLength: 1, maxLength: 100 }
+        deliveryOption:
+          type: [string, 'null']
+          enum: [STANDARD, EXPRESS, null]
+          default: STANDARD
+          description: Optional (since 1.4.0). Omitted or null selects STANDARD; any other value is a 400.
     Order:
       type: object
-      description: Contact and delivery details are deliberately not part of this representation.
-      required: [orderId, status, createdAt, updatedAt, items]
+      description: Contact and address details are deliberately not part of this representation.
+      required: [orderId, status, createdAt, updatedAt, items, deliveryOption]
       properties:
         orderId: { type: string, format: uuid }
         status:
@@ -305,12 +323,16 @@ components:
           enum: [PENDING, CONFIRMED, REJECTED, FAILED, CANCELLATION_PENDING, CANCELLED]
           description: |
             PENDING              - stored, reservation in progress
-            CONFIRMED            - all items reserved, order.created.v1 published (asynchronously)
+            CONFIRMED            - all items reserved, order.created.v1 and order.created.v2 published (asynchronously)
             REJECTED             - Inventory refused the reservation, nothing reserved
             FAILED               - Inventory unreachable, outcome unknown
             CANCELLATION_PENDING - was CONFIRMED; cancellation accepted, Inventory's release not confirmed yet;
                                    Orders retries until it is, then CANCELLED (since 1.3.0)
             CANCELLED            - was CONFIRMED; Inventory released all items, order.cancelled.v1 published (since 1.2.0)
+        deliveryOption:
+          type: string
+          enum: [STANDARD, EXPRESS]
+          description: Chosen at checkout (since 1.4.0). STANDARD when none was chosen and for orders from POST /api/orders.
         rejectionReason:
           type: [string, 'null']
           enum: [INSUFFICIENT_STOCK, UNKNOWN_PRODUCT, INVENTORY_UNAVAILABLE, null]

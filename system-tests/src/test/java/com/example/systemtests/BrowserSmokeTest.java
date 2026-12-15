@@ -430,6 +430,54 @@ class BrowserSmokeTest {
         assertThat(Api.notificationsFor(UUID.fromString(orderId), "ORDER_CANCELLED")).hasSize(1);
     }
 
+    @Test
+    @DisplayName("checkout: Standard is preselected; choosing Express shows Express on the order and in its confirmation")
+    void expressDeliveryFromCheckoutToConfirmation() {
+        addFromProductPage("DL-007", 1);
+        page.navigate(Env.BASE_URL + "/checkout");
+        assertThat(page.getByTestId("delivery-standard")).isChecked();
+        assertThat(page.getByTestId("delivery-express")).not().isChecked();
+
+        fillCheckout(Api.Contact.unique());
+        page.getByTestId("delivery-express").check();
+        Response placed = page.waitForResponse(r -> r.url().endsWith("/api/checkout"),
+                () -> page.getByTestId("place-order").click());
+        assertThat(placed.status()).isEqualTo(201);
+        assertThat(json(placed.request().postData()).get("deliveryOption").asText()).as("sent by the page")
+                .isEqualTo("EXPRESS");
+        page.waitForURL(ORDER_URL);
+        String orderId = orderIdFromUrl();
+
+        assertThat(page.getByTestId("order-status")).hasText("CONFIRMED");
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Express");
+        assertThat(page.getByTestId("notification-delivery-option"))
+                .hasText("Express", new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(page.getByTestId("notification-message")).containsText("Delivery: Express");
+        assertThat(page.getByTestId("notification-order-id")).hasText(orderId);
+        assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
+
+        page.reload();
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Express");
+        assertThat(page.getByTestId("notification-delivery-option")).hasText("Express");
+        assertThat(Api.get("/api/orders/" + orderId).body().get("deliveryOption").asText()).isEqualTo("EXPRESS");
+        assertThat(Api.notificationsFor(UUID.fromString(orderId))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("checkout without changing the choice places a Standard order")
+    void standardDeliveryIsTheDefault() {
+        addFromProductPage("HB-004", 1);
+        page.navigate(Env.BASE_URL + "/checkout");
+        fillCheckout(Api.Contact.unique());
+        page.getByTestId("place-order").click();
+        page.waitForURL(ORDER_URL);
+
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Standard");
+        assertThat(page.getByTestId("notification-delivery-option"))
+                .hasText("Standard", new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
+        assertThat(Api.get("/api/orders/" + orderIdFromUrl()).body().get("deliveryOption").asText()).isEqualTo("STANDARD");
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------------
 
     void addFromProductPage(String sku, int quantity) {

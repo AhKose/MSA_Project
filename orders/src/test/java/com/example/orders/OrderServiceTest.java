@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,9 +61,15 @@ class OrderServiceTest {
 
         assertThat(order.status()).isEqualTo(OrderStatus.CONFIRMED);
         ArgumentCaptor<OutboxRepository.OutboxMessage> captor = ArgumentCaptor.forClass(OutboxRepository.OutboxMessage.class);
-        verify(outbox).insert(captor.capture());
-        assertThat(captor.getValue().routingKey()).isEqualTo("order.created.v1");
-        assertThat(captor.getValue().payload()).contains(order.id().toString());
+        // Since T3 the confirmation is published as order.created.v1 and order.created.v2 (two logical events).
+        verify(outbox, times(2)).insert(captor.capture());
+        OutboxRepository.OutboxMessage v1 = captor.getAllValues().get(0);
+        assertThat(v1.routingKey()).isEqualTo("order.created.v1");
+        assertThat(v1.payload()).contains(order.id().toString());
+        OutboxRepository.OutboxMessage v2 = captor.getAllValues().get(1);
+        assertThat(v2.routingKey()).isEqualTo("order.created.v2");
+        assertThat(v2.payload()).contains(order.id().toString(), "\"deliveryOption\":\"STANDARD\"");
+        assertThat(v2.eventId()).isNotEqualTo(v1.eventId());
     }
 
     @Test

@@ -19,11 +19,16 @@ public class OrderRepository {
         this.jdbc = jdbc;
     }
 
-    /** Stores a PENDING order, its lines and (for checkout) its delivery details in one transaction. */
+    /**
+     * Stores a PENDING order, its lines and (for checkout) its delivery details in one transaction.
+     * The delivery option is taken from the delivery details; without details (POST /api/orders) it is STANDARD.
+     */
     @Transactional
     public void insertPending(UUID id, List<Order.OrderLine> lines, DeliveryDetails delivery, Instant now) {
-        jdbc.sql("INSERT INTO orders (id, status, created_at, updated_at) VALUES (?, ?, ?, ?)")
-                .params(id, OrderStatus.PENDING.name(), Timestamp.from(now), Timestamp.from(now))
+        DeliveryOption option = delivery == null || delivery.deliveryOption() == null
+                ? DeliveryOption.STANDARD : delivery.deliveryOption();
+        jdbc.sql("INSERT INTO orders (id, status, created_at, updated_at, delivery_option) VALUES (?, ?, ?, ?, ?)")
+                .params(id, OrderStatus.PENDING.name(), Timestamp.from(now), Timestamp.from(now), option.name())
                 .update();
         for (Order.OrderLine line : lines) {
             jdbc.sql("INSERT INTO order_items (order_id, sku, quantity) VALUES (?, ?, ?)")
@@ -65,7 +70,9 @@ public class OrderRepository {
                 .param(id)
                 .query((rs, n) -> new Order.OrderLine(rs.getString("sku"), rs.getInt("quantity")))
                 .list();
-        return jdbc.sql("SELECT id, status, rejection_reason, created_at, updated_at FROM orders WHERE id = ?")
+        return jdbc.sql("""
+                        SELECT id, status, rejection_reason, created_at, updated_at, delivery_option
+                        FROM orders WHERE id = ?""")
                 .param(id)
                 .query((rs, n) -> new Order(
                         rs.getObject("id", UUID.class),
@@ -73,7 +80,8 @@ public class OrderRepository {
                         rs.getString("rejection_reason"),
                         rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("updated_at").toInstant(),
-                        lines))
+                        lines,
+                        DeliveryOption.valueOf(rs.getString("delivery_option"))))
                 .optional();
     }
 }

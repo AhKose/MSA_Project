@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.orders.domain.DeliveryDetails;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.Order;
 import com.example.orders.domain.OrderService;
 
@@ -41,17 +42,33 @@ public class CheckoutController {
                 .body(OrderDtos.OrderResponse.from(order));
     }
 
+    /**
+     * @param deliveryOption optional, {@code STANDARD} or {@code EXPRESS} (exact, case-sensitive). Omitted (or null)
+     *                       selects STANDARD, so existing clients keep working. Any other value fails validation:
+     *                       400 before anything is stored or reserved.
+     */
     public record CheckoutRequest(
             @NotEmpty @Size(max = 20) List<OrderDtos.@Valid @NotNull OrderItem> items,
             @NotNull @Valid Customer customer,
-            @NotNull @Valid DeliveryAddress deliveryAddress) {
+            @NotNull @Valid DeliveryAddress deliveryAddress,
+            @Pattern(regexp = "STANDARD|EXPRESS", message = "Choose STANDARD or EXPRESS delivery")
+            String deliveryOption) {
+
+        /** Request without a delivery option (as sent by clients from before Orders API 1.4.0). */
+        public CheckoutRequest(List<OrderDtos.OrderItem> items, Customer customer, DeliveryAddress deliveryAddress) {
+            this(items, customer, deliveryAddress, null);
+        }
 
         DeliveryDetails toDeliveryDetails() {
             String line2 = deliveryAddress.line2() == null || deliveryAddress.line2().isBlank()
                     ? null : deliveryAddress.line2().trim();
             return new DeliveryDetails(customer.name().trim(), customer.email().trim(),
                     deliveryAddress.line1().trim(), line2, deliveryAddress.city().trim(),
-                    deliveryAddress.postalCode().trim(), deliveryAddress.country().trim());
+                    deliveryAddress.postalCode().trim(), deliveryAddress.country().trim(), selectedDeliveryOption());
+        }
+
+        DeliveryOption selectedDeliveryOption() {
+            return deliveryOption == null ? DeliveryOption.STANDARD : DeliveryOption.valueOf(deliveryOption);
         }
     }
 

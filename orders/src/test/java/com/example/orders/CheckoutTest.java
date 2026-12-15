@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -105,8 +106,8 @@ class CheckoutTest {
 
         verify(orders).insertPending(eq(order.id()), anyList(), eq(delivery), any());
         ArgumentCaptor<OutboxRepository.OutboxMessage> event = ArgumentCaptor.forClass(OutboxRepository.OutboxMessage.class);
-        verify(outbox).insert(event.capture());
-        assertThat(event.getValue().payload())
-                .doesNotContain("ada@example.com", "Ada Lovelace", "Analytical", "NW1 6XE");
+        verify(outbox, times(2)).insert(event.capture()); // order.created.v1 and order.created.v2
+        assertThat(event.getAllValues()).allSatisfy(m -> assertThat(m.payload())
+                .doesNotContain("ada@example.com", "Ada Lovelace", "Analytical", "NW1 6XE", "London", "United Kingdom"));
     }
 }
