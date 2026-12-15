@@ -50,6 +50,6 @@ public class OrderCancelledListener {
         UUID orderId = event.data().orderId();
         notifications.insertIfAbsent(new Notification(UUID.randomUUID(), orderId, event.eventId(),
                 "ORDER_CANCELLED", "IN_APP", "Order %s cancelled. Its stock has been released.".formatted(orderId),
-                event.occurredAt(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
+                event.occurredAt(), Instant.now().truncatedTo(ChronoUnit.MICROS), null));
     }
 }

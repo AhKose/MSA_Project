@@ -20,6 +20,7 @@ import com.example.orders.inventory.InventoryUnavailableException;
 import com.example.orders.inventory.ReservationOutcome;
 import com.example.orders.outbox.OrderCancelledEventV1;
 import com.example.orders.outbox.OrderCreatedEventV1;
+import com.example.orders.outbox.OrderCreatedEventV2;
 import com.example.orders.outbox.OutboxRepository;
 
 /**
@@ -27,7 +28,7 @@ import com.example.orders.outbox.OutboxRepository;
  * <ol>
  *   <li>persist the order as PENDING (so every attempt is traceable),</li>
  *   <li>ask Inventory to reserve all lines atomically (synchronous HTTP, idempotent per order ID),</li>
- *   <li>on success, set CONFIRMED and write order.created.v1 to the outbox in the same transaction;
+ *   <li>on success, set CONFIRMED and write both confirmation event versions in the same transaction;
  *       on refusal, set REJECTED and emit no event.</li>
  * </ol>
  */
@@ -55,18 +56,18 @@ public class OrderService {
 
     /** Existing order creation API ({@code POST /api/orders}): items only. */
     public Order create(List<Order.OrderLine> lines) {
-        return create(lines, null);
+        return create(lines, null, DeliveryOption.STANDARD);
     }
 
     /**
      * Shared by {@code POST /api/orders} and checkout ({@code POST /api/checkout}). Delivery details, when given,
      * are stored with the pending order in the same transaction. They stay in the Orders database and are
-     * never copied into order.created.v1.
+     * kept out of confirmation events.
      */
-    public Order create(List<Order.OrderLine> lines, DeliveryDetails delivery) {
+    public Order create(List<Order.OrderLine> lines, DeliveryDetails delivery, DeliveryOption deliveryOption) {
         rejectDuplicateSkus(lines);
         UUID orderId = UUID.randomUUID();
-        orders.insertPending(orderId, lines, delivery, now());
+        orders.insertPending(orderId, lines, delivery, deliveryOption, now());
 
         ReservationOutcome outcome;
         try {
@@ -100,6 +101,11 @@ public class OrderService {
             outbox.insert(new OutboxRepository.OutboxMessage(eventId, orderId, OrderCreatedEventV1.EVENT_TYPE,
                     OrderCreatedEventV1.EVENT_VERSION, OrderCreatedEventV1.ROUTING_KEY,
                     json.writeValueAsString(event), order.updatedAt()));
+            UUID v2EventId = UUID.randomUUID();
+            OrderCreatedEventV2 v2 = OrderCreatedEventV2.from(v2EventId, event, order.deliveryOption());
+            outbox.insert(new OutboxRepository.OutboxMessage(v2EventId, orderId, OrderCreatedEventV2.EVENT_TYPE,
+                    OrderCreatedEventV2.EVENT_VERSION, OrderCreatedEventV2.ROUTING_KEY,
+                    json.writeValueAsString(v2), order.updatedAt()));
             log.info("Order {} confirmed", orderId);
             return order;
         });
@@ -114,7 +120,7 @@ public class OrderService {
                     Instant acceptedAt = now();
                     orders.updateStatus(orderId, OrderStatus.CANCELLATION_PENDING, null, acceptedAt);
                     yield new CancellationRequest(new Order(orderId, OrderStatus.CANCELLATION_PENDING, null,
-                            order.createdAt(), acceptedAt, order.items()), true);
+                            order.createdAt(), acceptedAt, order.items(), order.deliveryOption()), true);
                 }
                 case CANCELLATION_PENDING, CANCELLED -> new CancellationRequest(order, false);
                 default -> throw new OrderNotCancellableException(order.status());
@@ -159,7 +165,8 @@ public class OrderService {
             outbox.insert(new OutboxRepository.OutboxMessage(eventId, orderId, OrderCancelledEventV1.EVENT_TYPE,
                     OrderCancelledEventV1.EVENT_VERSION, OrderCancelledEventV1.ROUTING_KEY,
                     json.writeValueAsString(event), cancelledAt));
-            return new Order(orderId, OrderStatus.CANCELLED, null, order.createdAt(), cancelledAt, order.items());
+            return new Order(orderId, OrderStatus.CANCELLED, null, order.createdAt(), cancelledAt, order.items(),
+                    order.deliveryOption());
         });
         return Optional.of(cancelled);
     }

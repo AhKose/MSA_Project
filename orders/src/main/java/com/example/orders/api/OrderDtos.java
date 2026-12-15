@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import com.example.orders.domain.Order;
+import com.example.orders.domain.DeliveryOption;
 
 /** Request/response bodies of contracts/openapi/orders-api.yaml. */
 public final class OrderDtos {
@@ -30,11 +31,11 @@ public final class OrderDtos {
     }
 
     public record OrderResponse(UUID orderId, String status, String rejectionReason, Instant createdAt,
-                                Instant updatedAt, List<OrderItem> items) {
+                                Instant updatedAt, List<OrderItem> items, DeliveryOption deliveryOption) {
 
         static OrderResponse from(Order o) {
             return new OrderResponse(o.id(), o.status().name(), o.rejectionReason(), o.createdAt(), o.updatedAt(),
-                    o.items().stream().map(i -> new OrderItem(i.sku(), i.quantity())).toList());
+                    o.items().stream().map(i -> new OrderItem(i.sku(), i.quantity())).toList(), o.deliveryOption());
         }
     }
 }

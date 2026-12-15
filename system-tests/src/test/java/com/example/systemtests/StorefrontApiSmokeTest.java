@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,6 +20,18 @@ import org.junit.jupiter.api.Test;
 /** API-level checks of the storefront additions: catalog content and checkout with delivery details. */
 @Tag("smoke")
 class StorefrontApiSmokeTest {
+
+    @Test
+    void invalidDeliveryOptionsDoNotReserveStock() {
+        Compose.loadDemoData();
+        var before = Api.stock();
+        var contact = Api.Contact.unique();
+        for (Object invalid : new Object[] {"OVERNIGHT", "standard", "", null, 1, true, List.of("STANDARD")}) {
+            var rejected = Api.checkout(Map.of("KB-001", 1), contact, invalid);
+            assertThat(rejected.status()).as("delivery option %s: %s", invalid, rejected.raw()).isEqualTo(400);
+        }
+        assertThat(Api.stock()).isEqualTo(before);
+    }
 
     @BeforeAll
     static void freshDemoData() {

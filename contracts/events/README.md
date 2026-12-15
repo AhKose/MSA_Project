@@ -3,7 +3,23 @@
 | Event | Version | Producer | Exchange (type) | Routing key | Schema | Example |
 |---|---|---|---|---|---|---|
 | `order.created` | 1 | Orders | `orders.events` (topic, durable) | `order.created.v1` | [order-created.v1.schema.json](order-created.v1.schema.json) | [order-created.v1.example.json](order-created.v1.example.json) |
+| `order.created` | 2 | Orders | `orders.events` (topic, durable) | `order.created.v2` | [order-created.v2.schema.json](order-created.v2.schema.json) | [order-created.v2.example.json](order-created.v2.example.json) |
 | `order.cancelled` | 1 | Orders | `orders.events` (topic, durable) | `order.cancelled.v1` | [order-cancelled.v1.schema.json](order-cancelled.v1.schema.json) | [order-cancelled.v1.example.json](order-cancelled.v1.example.json) |
+
+## Confirmation and rolling upgrades
+
+Orders reserves stock through Inventory, then commits the confirmed order and both confirmation outbox entries
+in one transaction. The two events have distinct `eventId` values and share the order ID, confirmation time and items.
+The closed v2 schema requires `data.deliveryOption` (`STANDARD` or `EXPRESS`). Contact and address data stay in Orders.
+
+Apply the RabbitMQ definitions with both queue bindings before upgrading either service. Updated Orders publishes
+both versions, so a v1 Notifications deployment can keep processing `notifications.order-created.v1` while the durable
+v2 queue retains events for its upgrade. Updated Notifications can also start first and consume v1 from an older Orders
+deployment. Orders confirmed before dual publishing keep their original v1 confirmations.
+
+Updated Notifications stores one `ORDER_CONFIRMED` record per `orderId`. V2 supplies the delivery option and display
+message whether it arrives first or enriches an existing v1 record. The record retains its original ID, event ID and
+timestamps. Concurrent processing and redelivery converge on the same enriched record.
 
 ## Full cancellation
 
@@ -30,6 +46,10 @@ Orders --(outbox relay, publisher confirms)--> exchange orders.events (topic, vh
         └── binding "order.created.v1" ──> queue notifications.order-created.v1 (quorum) ──> Notifications
                                               └─ rejected / unreadable messages
                                                  ──> exchange notifications.dlx ──> queue notifications.order-created.v1.dlq
+    routing key order.created.v2
+        └── binding "order.created.v2" ──> queue notifications.order-created.v2 (quorum) ──> Notifications
+                                              └─ rejected / unreadable messages
+                                                 ──> exchange notifications.dlx ──> queue notifications.order-created.v2.dlq
 ```
 
 The exchange, queues, bindings, users and permissions are declared in
@@ -41,11 +61,10 @@ The `orders_svc` user may only write to `orders.events`. The `notifications_svc`
 
 The version appears in three places, and all three must agree:
 
-1. **Routing key suffix**: `order.created.v1`. Consumers bind to one major version explicitly, so a future
-   `order.created.v2` is not delivered to v1 queues by accident.
-2. **AMQP properties**: `type = order.created.v1`, headers `event-type = order.created` and `event-version = 1`,
-   `message_id = <eventId>`, `content_type = application/json`. This lets a consumer route or reject a message without parsing the body.
-3. **Payload**: `"eventType": "order.created"`, `"eventVersion": 1`. The payload is self-describing when it is
+1. **Routing key suffix** identifies the version as `order.created.v1` or `order.created.v2`.
+2. **AMQP properties** use the routing key for `type`, with headers `event-type = order.created` and `event-version = 1` or `2`
+   as an integer. Both versions set `message_id = <eventId>` and `content_type = application/json`.
+3. **Payload** uses `"eventType": "order.created"` and `"eventVersion": 1` or `2`. The payload is self-describing when it is
    stored or forwarded without its AMQP envelope.
 
 ## What the event deliberately does not contain
@@ -80,10 +99,11 @@ slipped into the payload. The schema and this document must then be updated in t
 does not oblige consumers to be strict.
 
 **What Notifications actually requires** (from `OrderCreatedListener`): a readable JSON body with
-`eventType = "order.created"`, `eventVersion = 1`, `eventId`, `occurredAt` and `data.orderId`. It uses `data.items`
+`eventType = "order.created"`, the version matching the queue, `eventId`, `occurredAt` and `data.orderId`. The v2 listener also
+requires a valid `data.deliveryOption`. Both use `data.items`
 when present and treats a missing list as empty. It does not use `producer`, `data.status` or `data.createdAt`,
 and it ignores unknown fields. A message that fails these requirements is rejected without requeue and dead-lettered to
-`notifications.order-created.v1.dlq`. Notifications deliberately does **not** validate incoming messages against the closed
+the dead-letter queue for that version. Notifications deliberately does **not** validate incoming messages against the closed
 schema. If it did, a compatible additive change would turn into rejected messages.
 
 How the two judgements can differ (derived from the schema and the listener code):
@@ -94,7 +114,7 @@ How the two judgements can differ (derived from the schema and the listener code
 | `data.status` or `data.createdAt` missing | fails | accepted (fields not used) |
 | `data.items` missing | fails | accepted, but the notification text reports "0 item(s), 0 unit(s)". Readable, yet semantically wrong. |
 | `orderId` misspelled as `orderID` | fails | rejected to the DLQ (`data.orderId` is missing) |
-| `eventVersion: 2` | fails | rejected to the DLQ |
+| `eventVersion: 2` on the v1 queue | fails | rejected to the v1 DLQ |
 
 ### What each check proves
 
@@ -131,11 +151,11 @@ Consequences for changes to v1:
 
 - At-least-once. Orders writes each event to a transactional outbox in the same database transaction
   that records the corresponding status. A relay publishes it with publisher confirms and marks it published afterwards.
-- Consumers must be idempotent. Notifications enforces a unique constraint on `eventId`.
+- Notifications enforces uniqueness on `eventId` and allows one confirmation per order ID.
 - Messages are persistent and queues are durable quorum queues, so they survive broker restarts with the volume.
 
 ## Verification
 
-`system-tests` binds a separate temporary queue (`smoke.order-created.<random>`, exclusive, auto-delete)
-to `orders.events` with `order.created.v1`, creates an order, and validates the received payload and AMQP
-properties against this schema. It never reads from `notifications.order-created.v1`.
+`OrderCreatedEventContractTest` binds temporary queues to both confirmation routing keys and validates the payloads and AMQP
+properties. `ConfirmationCompatibilitySmokeTest` publishes each arrival order and redelivers events through RabbitMQ, then
+checks the confirmation identity, count and delivery option through the Notifications API.

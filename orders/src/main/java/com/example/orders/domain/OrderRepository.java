@@ -21,9 +21,10 @@ public class OrderRepository {
 
     /** Stores a PENDING order, its lines and (for checkout) its delivery details in one transaction. */
     @Transactional
-    public void insertPending(UUID id, List<Order.OrderLine> lines, DeliveryDetails delivery, Instant now) {
-        jdbc.sql("INSERT INTO orders (id, status, created_at, updated_at) VALUES (?, ?, ?, ?)")
-                .params(id, OrderStatus.PENDING.name(), Timestamp.from(now), Timestamp.from(now))
+    public void insertPending(UUID id, List<Order.OrderLine> lines, DeliveryDetails delivery,
+                              DeliveryOption deliveryOption, Instant now) {
+        jdbc.sql("INSERT INTO orders (id, status, created_at, updated_at, delivery_option) VALUES (?, ?, ?, ?, ?)")
+                .params(id, OrderStatus.PENDING.name(), Timestamp.from(now), Timestamp.from(now), deliveryOption.name())
                 .update();
         for (Order.OrderLine line : lines) {
             jdbc.sql("INSERT INTO order_items (order_id, sku, quantity) VALUES (?, ?, ?)")
@@ -69,7 +70,7 @@ public class OrderRepository {
                 .param(id)
                 .query((rs, n) -> new Order.OrderLine(rs.getString("sku"), rs.getInt("quantity")))
                 .list();
-        String sql = "SELECT id, status, rejection_reason, created_at, updated_at FROM orders WHERE id = ?";
+        String sql = "SELECT id, status, rejection_reason, created_at, updated_at, delivery_option FROM orders WHERE id = ?";
         return jdbc.sql(lock ? sql + " FOR UPDATE" : sql)
                 .param(id)
                 .query((rs, n) -> new Order(
@@ -78,7 +79,7 @@ public class OrderRepository {
                         rs.getString("rejection_reason"),
                         rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("updated_at").toInstant(),
-                        lines))
+                        lines, DeliveryOption.valueOf(rs.getString("delivery_option"))))
                 .optional();
     }
 }

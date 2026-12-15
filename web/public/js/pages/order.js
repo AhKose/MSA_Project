@@ -63,6 +63,7 @@ function renderOrder(order, products) {
   renderStatus(order);
   $('order-id').textContent = order.orderId;
   $('order-created').textContent = formatDateTime(order.createdAt);
+  $('order-delivery-option').textContent = order.deliveryOption === 'EXPRESS' ? 'Express' : 'Standard';
   $('order-items').replaceChildren(...order.items.map((i) => {
     const p = products.get(i.sku);
     return h('li', { dataset: { testid: `order-item-${i.sku}` } },
@@ -110,16 +111,19 @@ async function pollNotification(type) {
     ? 'Waiting for your cancellation notification.'
     : 'Waiting for your confirmation notification. It is delivered asynchronously by the Notifications service.';
   showOnly(pending, pending, card, timeout, none);
-  for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
-    const res = await api.notificationsForOrder(orderId);
+  let awaitingEnrichment = false;
+  for (let attempt = 0; mine === polling && (attempt < MAX_POLLS || awaitingEnrichment); attempt++) {
+    const res = await api.notificationsForOrder(orderId).catch(() => ({ ok: false }));
     if (mine !== polling) return;
     // Non-OK answers (e.g. 502 while Notifications restarts) keep the pending state and retry.
     const notification = res.ok && Array.isArray(res.body) && res.body.find((n) => n.type === type);
     if (notification) {
-      showNotification(notification);
-      return;
+      const enriched = type !== 'ORDER_CONFIRMED' || notification.deliveryOption;
+      if (enriched || !awaitingEnrichment) showNotification(notification);
+      if (enriched) return;
+      awaitingEnrichment = true;
     }
-    await pollDelay();
+    await new Promise((resolve) => setTimeout(resolve, awaitingEnrichment ? 5000 : POLL_INTERVAL_MS));
   }
   if (mine === polling) showOnly(timeout, pending, card, timeout, none);
 }

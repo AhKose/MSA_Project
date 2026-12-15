@@ -89,14 +89,24 @@ final class Api {
     }
 
     static Response checkout(Map<String, Integer> skuToQuantity, Contact c) {
+        return post("/api/checkout", checkoutPayload(skuToQuantity, c));
+    }
+
+    static Response checkout(Map<String, Integer> skuToQuantity, Contact c, Object deliveryOption) {
+        var payload = new HashMap<>(checkoutPayload(skuToQuantity, c));
+        payload.put("deliveryOption", deliveryOption);
+        return post("/api/checkout", payload);
+    }
+
+    private static Map<String, Object> checkoutPayload(Map<String, Integer> skuToQuantity, Contact c) {
         List<Map<String, Object>> items = skuToQuantity.entrySet().stream()
                 .map(e -> Map.<String, Object>of("sku", e.getKey(), "quantity", e.getValue()))
                 .toList();
-        return post("/api/checkout", Map.of(
+        return Map.of(
                 "items", items,
                 "customer", Map.of("name", c.name(), "email", c.email()),
                 "deliveryAddress", Map.of("line1", c.line1(), "line2", "", "city", c.city(),
-                        "postalCode", c.postalCode(), "country", c.country())));
+                        "postalCode", c.postalCode(), "country", c.country()));
     }
 
     static Map<String, Stock> stock() {

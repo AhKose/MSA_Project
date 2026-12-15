@@ -62,7 +62,7 @@ code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; f
 .btn-link { background: none; border: 0; padding: 4px 6px; color: var(--brand); font-weight: 600; }
 .btn:disabled { opacity: .6; cursor: not-allowed; }
 .btn-block { width: 100%; }
-.btn:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
+.btn:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
 
 .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .82rem; font-weight: 600; }
 .badge-ok { background: var(--ok-bg); color: var(--ok); }
@@ -154,8 +154,9 @@ fieldset { border: 0; padding: 0; margin: 0 0 22px; }
 legend { font-weight: 700; font-size: 1.05rem; margin-bottom: 10px; padding: 0; }
 .field label { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 4px; }
 .field .hint { font-weight: 400; color: var(--muted); }
-.field input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c4cbd6; border-radius: 8px; background: #fff; }
-.field.invalid input { border-color: var(--err); background: #fffafa; }
+.field :is(input, select) { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c4cbd6; border-radius: 8px; background: #fff; }
+.field.invalid :is(input, select) { border-color: var(--err); background: #fffafa; }
+.delivery-option { margin-bottom: 20px; }
 .field .error { color: var(--err); font-size: .86rem; margin: 4px 0 0; }
 
 /* ---- order detail -------------------------------------------------------------------------------------- */

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.example.orders.domain.Order;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.OrderStatus;
 import com.example.orders.outbox.OrderCreatedEventV1;
 
@@ -32,7 +33,7 @@ class OrderCreatedEventV1SchemaTest {
     void serializedEventMatchesCheckedInSchema() throws Exception {
         Instant created = Instant.parse("2026-11-30T10:15:30.101234Z");
         Order order = new Order(UUID.randomUUID(), OrderStatus.CONFIRMED, null, created, created.plusMillis(20),
-                List.of(new Order.OrderLine("KB-001", 2), new Order.OrderLine("MS-002", 1)));
+                List.of(new Order.OrderLine("KB-001", 2), new Order.OrderLine("MS-002", 1)), DeliveryOption.STANDARD);
 
         String json = JsonMapper.builder().build().writeValueAsString(OrderCreatedEventV1.from(UUID.randomUUID(), order));
 

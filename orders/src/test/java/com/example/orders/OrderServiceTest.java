@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.example.orders.domain.Order;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.OrderRepository;
 import com.example.orders.domain.OrderService;
 import com.example.orders.domain.OrderStatus;
@@ -55,15 +56,17 @@ class OrderServiceTest {
     void confirmedOrderWritesOrderCreatedV1ToOutbox() {
         when(inventory.reserve(any(), anyList())).thenReturn(new ReservationOutcome.Reserved());
         when(orders.findById(any())).thenAnswer(inv -> Optional.of(new Order(inv.getArgument(0), OrderStatus.CONFIRMED,
-                null, Instant.now(), Instant.now(), List.of(new Order.OrderLine("KB-001", 2)))));
+                null, Instant.now(), Instant.now(), List.of(new Order.OrderLine("KB-001", 2)), DeliveryOption.STANDARD)));
 
         Order order = service.create(List.of(new Order.OrderLine("KB-001", 2)));
 
         assertThat(order.status()).isEqualTo(OrderStatus.CONFIRMED);
         ArgumentCaptor<OutboxRepository.OutboxMessage> captor = ArgumentCaptor.forClass(OutboxRepository.OutboxMessage.class);
-        verify(outbox).insert(captor.capture());
-        assertThat(captor.getValue().routingKey()).isEqualTo("order.created.v1");
-        assertThat(captor.getValue().payload()).contains(order.id().toString());
+        verify(outbox, times(2)).insert(captor.capture());
+        assertThat(captor.getAllValues()).extracting(OutboxRepository.OutboxMessage::routingKey)
+                .containsExactly("order.created.v1", "order.created.v2");
+        assertThat(captor.getAllValues()).extracting(OutboxRepository.OutboxMessage::eventId).doesNotHaveDuplicates();
+        assertThat(captor.getAllValues()).extracting(OutboxRepository.OutboxMessage::aggregateId).containsOnly(order.id());
     }
 
     @Test
@@ -95,8 +98,8 @@ class OrderServiceTest {
         UUID orderId = UUID.randomUUID();
         Instant createdAt = Instant.now();
         var lines = List.of(new Order.OrderLine("KB-001", 2), new Order.OrderLine("MS-002", 1));
-        var confirmed = new Order(orderId, OrderStatus.CONFIRMED, null, createdAt, createdAt, lines);
-        var pending = new Order(orderId, OrderStatus.CANCELLATION_PENDING, null, createdAt, createdAt, lines);
+        var confirmed = new Order(orderId, OrderStatus.CONFIRMED, null, createdAt, createdAt, lines, DeliveryOption.EXPRESS);
+        var pending = new Order(orderId, OrderStatus.CANCELLATION_PENDING, null, createdAt, createdAt, lines, DeliveryOption.EXPRESS);
         when(orders.findByIdForUpdate(orderId)).thenReturn(Optional.of(confirmed), Optional.of(pending));
         when(orders.findPendingCancellationIds()).thenReturn(List.of(orderId));
         when(inventory.release(orderId)).thenThrow(new InventoryUnavailableException("timeout", null)).thenReturn(lines);
@@ -119,7 +122,7 @@ class OrderServiceTest {
     void duplicateSkusAreRejectedBeforeAnythingIsStored() {
         assertThatThrownBy(() -> service.create(List.of(new Order.OrderLine("KB-001", 1), new Order.OrderLine("KB-001", 2))))
                 .isInstanceOf(OrderService.InvalidOrderException.class);
-        verify(orders, never()).insertPending(any(), anyList(), any(), any());
+        verify(orders, never()).insertPending(any(), anyList(), any(), any(), any());
         verify(orders, never()).updateStatus(any(), any(), isNull(), any());
     }
 }

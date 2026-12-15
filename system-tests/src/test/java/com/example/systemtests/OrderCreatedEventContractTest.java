@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaValidatorsConfig;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Verifies the v1 payload actually published to RabbitMQ against contracts/events/order-created.v1.schema.json.
@@ -77,6 +80,7 @@ class OrderCreatedEventContractTest {
         Api.Response created = Api.createOrder(Map.of("MS-002", 1));
         assertThat(created.status()).as("POST /api/orders, body=%s", created.raw()).isEqualTo(201);
         String orderId = created.body().get("orderId").asText();
+        assertThat(Api.get("/api/orders/" + orderId).body().path("deliveryOption").asText()).isEqualTo("STANDARD");
 
         GetResponse delivery = Await.until("order.created.v1 for order " + orderId + " on test queue " + queue, () -> {
             try {
@@ -122,6 +126,7 @@ class OrderCreatedEventContractTest {
         Api.Response created = Api.checkout(Map.of("DL-007", 1), contact);
         assertThat(created.status()).as("POST /api/checkout, body=%s", created.raw()).isEqualTo(201);
         String orderId = created.body().get("orderId").asText();
+        assertThat(Api.get("/api/orders/" + orderId).body().path("deliveryOption").asText()).isEqualTo("STANDARD");
 
         GetResponse delivery = awaitEventFor(orderId);
         String raw = new String(delivery.getBody(), StandardCharsets.UTF_8);
@@ -132,10 +137,54 @@ class OrderCreatedEventContractTest {
     }
 
     private GetResponse awaitEventFor(String orderId) {
-        return Await.until("order.created.v1 for order " + orderId + " on test queue " + queue, () -> {
+        return awaitEventFor(orderId, queue);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"STANDARD", "EXPRESS"})
+    void checkoutPublishesBothVersionsWithMatchingOrderData(String deliveryOption) throws Exception {
+        Compose.loadDemoData();
+        String v2Key = "order.created.v2";
+        String v2Queue = queue + ".v2";
+        channel.queueDeclare(v2Queue, false, true, true, Map.of());
+        channel.queueBind(v2Queue, EXCHANGE, v2Key);
+        Api.Response created = Api.checkout(Map.of("KB-001", 1), Api.Contact.unique(), deliveryOption);
+        assertThat(created.status()).as("%s", created.raw()).isEqualTo(201);
+        String orderId = created.body().path("orderId").asText();
+        assertThat(Api.get("/api/orders/" + orderId).body().path("deliveryOption").asText()).isEqualTo(deliveryOption);
+
+        JsonNode v1 = Api.JSON.readTree(awaitEventFor(orderId).getBody());
+        GetResponse delivery = awaitEventFor(orderId, v2Queue);
+        JsonNode v2 = Api.JSON.readTree(delivery.getBody());
+        assertThat(validate(v1)).isEmpty();
+        assertThat(validate(v2, "order-created.v2.schema.json")).isEmpty();
+        ObjectNode invalid = v2.deepCopy();
+        ((ObjectNode) invalid.path("data").path("items").get(0)).put("description", "unexpected field");
+        assertThat(validate(invalid, "order-created.v2.schema.json")).isNotEmpty();
+        assertThat(validate(Api.JSON.readTree(Env.CONTRACTS_DIR.resolve("events/order-created.v2.example.json").toFile()),
+                "order-created.v2.schema.json")).isEmpty();
+        assertThat(v2.path("eventId").asText()).isNotEqualTo(v1.path("eventId").asText());
+        assertThat(v2.path("occurredAt")).isEqualTo(v1.path("occurredAt"));
+        ObjectNode v2Data = v2.path("data").deepCopy();
+        assertThat(v2Data.remove("deliveryOption").asText()).isEqualTo(deliveryOption);
+        assertThat(v2Data).isEqualTo(v1.path("data"));
+
+        assertThat(delivery.getEnvelope().getExchange()).isEqualTo(EXCHANGE);
+        assertThat(delivery.getEnvelope().getRoutingKey()).isEqualTo(v2Key);
+        assertThat(delivery.getProps().getContentType()).isEqualTo("application/json");
+        assertThat(delivery.getProps().getType()).isEqualTo(v2Key);
+        assertThat(delivery.getProps().getMessageId()).isEqualTo(v2.path("eventId").asText());
+        assertThat(String.valueOf(delivery.getProps().getHeaders().get("event-type"))).isEqualTo("order.created");
+        assertThat(delivery.getProps().getHeaders().get("event-version")).isEqualTo(2);
+        assertThat(Compose.sql("orders_svc", "orders", "SELECT count(*) FROM outbox WHERE aggregate_id = '"
+                + UUID.fromString(orderId) + "' AND event_type = 'order.created'")).isEqualTo("2");
+    }
+
+    private GetResponse awaitEventFor(String orderId, String targetQueue) {
+        return Await.until("order.created for order " + orderId + " on test queue " + targetQueue, () -> {
             try {
                 GetResponse r;
-                while ((r = channel.basicGet(queue, true)) != null) {
+                while ((r = channel.basicGet(targetQueue, true)) != null) {
                     if (orderId.equals(Api.JSON.readTree(r.getBody()).path("data").path("orderId").asText())) {
                         return r;
                     }
@@ -148,8 +197,12 @@ class OrderCreatedEventContractTest {
     }
 
     private static Set<String> validate(JsonNode payload) throws IOException {
+        return validate(payload, "order-created.v1.schema.json");
+    }
+
+    private static Set<String> validate(JsonNode payload, String schemaFile) throws IOException {
         JsonNode schemaNode = Api.JSON.readTree(
-                Files.readString(Env.CONTRACTS_DIR.resolve("events/order-created.v1.schema.json")));
+                Files.readString(Env.CONTRACTS_DIR.resolve("events").resolve(schemaFile)));
         SchemaValidatorsConfig config = SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build();
         JsonSchema schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(schemaNode, config);
         return schema.validate(payload).stream().map(ValidationMessage::getMessage).collect(Collectors.toSet());

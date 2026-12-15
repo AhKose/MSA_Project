@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.example.orders.api.CheckoutController;
 import com.example.orders.api.OrderDtos;
 import com.example.orders.domain.DeliveryDetails;
+import com.example.orders.domain.DeliveryOption;
 import com.example.orders.domain.Order;
 import com.example.orders.domain.OrderRepository;
 import com.example.orders.domain.OrderService;
@@ -42,7 +44,7 @@ class CheckoutTest {
         return new CheckoutController.CheckoutRequest(
                 List.of(new OrderDtos.OrderItem("KB-001", 1)),
                 new CheckoutController.Customer(name, email),
-                new CheckoutController.DeliveryAddress(line1, null, city, postalCode, country));
+                new CheckoutController.DeliveryAddress(line1, null, city, postalCode, country), null);
     }
 
     private static Set<String> invalidFields(Object request) {
@@ -82,7 +84,7 @@ class CheckoutTest {
 
     @Test
     void missingSectionsAreRejected() {
-        var r = new CheckoutController.CheckoutRequest(List.of(), null, null);
+        var r = new CheckoutController.CheckoutRequest(List.of(), null, null, null);
         assertThat(invalidFields(r)).containsExactlyInAnyOrder("items", "customer", "deliveryAddress");
     }
 
@@ -96,17 +98,17 @@ class CheckoutTest {
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<Object>) inv.getArgument(0)).doInTransaction(null));
         when(inventory.reserve(any(), anyList())).thenReturn(new ReservationOutcome.Reserved());
         when(orders.findById(any())).thenAnswer(inv -> Optional.of(new Order(inv.getArgument(0), OrderStatus.CONFIRMED,
-                null, Instant.now(), Instant.now(), List.of(new Order.OrderLine("KB-001", 1)))));
+                null, Instant.now(), Instant.now(), List.of(new Order.OrderLine("KB-001", 1)), DeliveryOption.EXPRESS)));
         OrderService service = new OrderService(orders, outbox, inventory, tx, JsonMapper.builder().build());
 
         DeliveryDetails delivery = new DeliveryDetails("Ada Lovelace", "ada@example.com", "1 Analytical Way", null,
                 "London", "NW1 6XE", "United Kingdom");
-        Order order = service.create(List.of(new Order.OrderLine("KB-001", 1)), delivery);
+        Order order = service.create(List.of(new Order.OrderLine("KB-001", 1)), delivery, DeliveryOption.EXPRESS);
 
-        verify(orders).insertPending(eq(order.id()), anyList(), eq(delivery), any());
+        verify(orders).insertPending(eq(order.id()), anyList(), eq(delivery), eq(DeliveryOption.EXPRESS), any());
         ArgumentCaptor<OutboxRepository.OutboxMessage> event = ArgumentCaptor.forClass(OutboxRepository.OutboxMessage.class);
-        verify(outbox).insert(event.capture());
-        assertThat(event.getValue().payload())
-                .doesNotContain("ada@example.com", "Ada Lovelace", "Analytical", "NW1 6XE");
+        verify(outbox, times(2)).insert(event.capture());
+        assertThat(event.getAllValues()).allSatisfy(message -> assertThat(message.payload())
+                .doesNotContain("ada@example.com", "Ada Lovelace", "Analytical", "NW1 6XE"));
     }
 }

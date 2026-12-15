@@ -222,6 +222,8 @@ class BrowserSmokeTest {
 
         Api.Contact contact = Api.Contact.unique();
         fillCheckout(contact);
+        assertThat(page.getByTestId("field-deliveryOption")).hasValue("STANDARD");
+        page.getByTestId("field-deliveryOption").selectOption("EXPRESS");
         page.getByTestId("place-order").click();
         page.waitForURL(ORDER_URL);
         String orderId = orderIdFromUrl();
@@ -236,6 +238,9 @@ class BrowserSmokeTest {
                 .hasText(orderId, new LocatorAssertions.HasTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
         assertThat(page.getByTestId("notification-type")).hasText("ORDER_CONFIRMED");
         assertThat(page.getByTestId("notification-message")).containsText(orderId);
+        assertThat(page.getByTestId("order-delivery-option")).hasText("Express");
+        assertThat(page.getByTestId("notification-message")).containsText("Delivery option: Express",
+                new LocatorAssertions.ContainsTextOptions().setTimeout(NOTIFICATION_TIMEOUT_MS));
         assertThat(page.getByTestId("notification-pending")).isHidden();
 
         // Cart cleared after the confirmed order.

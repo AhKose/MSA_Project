@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: Notifications API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Owned by the Notifications service. Records are created asynchronously from
-    `order.created.v1` and `order.cancelled.v1` events (see contracts/events). They are read-only over HTTP.
+    `order.created.v1`, `order.created.v2` and `order.cancelled.v1` events (see contracts/events). They are read-only over HTTP.
     An order has at most one ORDER_CONFIRMED and one ORDER_CANCELLED notification. The confirmation
-    remains available after cancellation. An empty list means the confirmation event has not been
+    remains available after cancellation. A v2 confirmation enriches the record in place with the delivery option.
+    An empty list means the confirmation event has not been
     processed yet, or the order was never confirmed.
 servers:
   - url: http://localhost:8080
@@ -58,12 +59,16 @@ components:
       properties:
         id: { type: string, format: uuid }
         orderId: { type: string, format: uuid }
-        eventId: { type: string, format: uuid, description: The eventId of the consumed order event. }
+        eventId: { type: string, format: uuid, description: The event ID that originally created the record. }
         type: { type: string, enum: [ORDER_CONFIRMED, ORDER_CANCELLED] }
         channel: { const: IN_APP }
         message: { type: string, example: 'Order 0b9e7d52-8c4f-4e1a-b7d3-5f2a6c9e1d84 confirmed: 2 item(s), 3 unit(s) reserved.' }
         eventOccurredAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+        deliveryOption:
+          type: string
+          enum: [STANDARD, EXPRESS]
+          description: Present on confirmations after order.created.v2 is processed. The message includes the display label.
     Problem:
       type: object
       description: RFC 9457 problem details.
