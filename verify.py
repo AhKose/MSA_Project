@@ -33,7 +33,14 @@ baseline = manifest[0]["commit"]
 check(len(manifest) == len({r["commit"] for r in manifest}) == 13, "revision count")
 if args.git:
     check(git("rev-parse", "refs/tags/baseline-v0^{commit}") == baseline, "baseline-v0")
-    check(git("rev-parse", "refs/remotes/origin/main") == baseline, "main")
+    # Tags pin the experiment. Later revisions of the landing page can move main.
+    main = "refs/remotes/origin/main"
+    check(git("merge-base", baseline, main) == baseline, "main must descend from baseline-v0")
+    check(git("ls-tree", main, "--", "README.md").startswith("100644 blob "),
+          "main must contain a regular README.md")
+    changed = git("diff", "--no-renames", "--ignore-submodules=none", "--name-only",
+                  baseline, main, "--", ".", ":(top,exclude,literal)README.md")
+    check(not changed, "main differs from baseline-v0 outside README.md: " + changed)
 checks = rows("results/checks.csv")
 coverage = {r["snapshot"]: r for r in rows("results/coverage/runs.csv")}
 usage = {r["snapshot"]: r for r in rows("results/metrics/usage.csv")}

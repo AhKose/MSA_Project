@@ -2,17 +2,18 @@
 
 ## An Exploratory Study of Microservice Evolution
 
-This branch contains the study inputs and recorded results for one three-service application. Use the branch or tag selector in GitHub to inspect the corresponding source code. The application and the evidence have separate histories.
+[Project overview](https://github.com/AhKose/MSA_Project/tree/main) · [Exact baseline](https://github.com/AhKose/MSA_Project/tree/baseline-v0) · [Verify the results](#inspecting-the-evidence)
+
+This branch contains the task prompts, evaluation protocols and recorded results for an application with three microservices. Its history is separate from the application branches.
 
 | Development path | Branch | Cancellation | Recovery | Event versions |
 |---|---|---|---|---|
-| Shared baseline | main | baseline-v0 | — | — |
-| Claude Code continuation | claude-r1 | claude-r1-T1 | claude-r1-T2 | claude-r1-T3 |
-| Claude Code continuation | claude-r2 | claude-r2-T1 | claude-r2-T2 | claude-r2-T3 |
-| Switch to Codex | codex-r1 | codex-r1-T1 | codex-r1-T2 | codex-r1-T3 |
-| Switch to Codex | codex-r2 | codex-r2-T1 | codex-r2-T2 | codex-r2-T3 |
+| Claude Code continuation | [claude-r1](https://github.com/AhKose/MSA_Project/tree/claude-r1) | [claude-r1-T1](https://github.com/AhKose/MSA_Project/tree/claude-r1-T1) | [claude-r1-T2](https://github.com/AhKose/MSA_Project/tree/claude-r1-T2) | [claude-r1-T3](https://github.com/AhKose/MSA_Project/tree/claude-r1-T3) |
+| Claude Code continuation | [claude-r2](https://github.com/AhKose/MSA_Project/tree/claude-r2) | [claude-r2-T1](https://github.com/AhKose/MSA_Project/tree/claude-r2-T1) | [claude-r2-T2](https://github.com/AhKose/MSA_Project/tree/claude-r2-T2) | [claude-r2-T3](https://github.com/AhKose/MSA_Project/tree/claude-r2-T3) |
+| Switch to Codex | [codex-r1](https://github.com/AhKose/MSA_Project/tree/codex-r1) | [codex-r1-T1](https://github.com/AhKose/MSA_Project/tree/codex-r1-T1) | [codex-r1-T2](https://github.com/AhKose/MSA_Project/tree/codex-r1-T2) | [codex-r1-T3](https://github.com/AhKose/MSA_Project/tree/codex-r1-T3) |
+| Switch to Codex | [codex-r2](https://github.com/AhKose/MSA_Project/tree/codex-r2) | [codex-r2-T1](https://github.com/AhKose/MSA_Project/tree/codex-r2-T1) | [codex-r2-T2](https://github.com/AhKose/MSA_Project/tree/codex-r2-T2) | [codex-r2-T3](https://github.com/AhKose/MSA_Project/tree/codex-r2-T3) |
 
-Each run starts from the same Claude Code baseline. Each later task builds on the preceding commit in that run. The [manifest](study-commits.csv) records the exact commit, parent, prompt digest and cumulative check count. The four trajectories are the units of comparison.
+All four runs began at [`baseline-v0`](https://github.com/AhKose/MSA_Project/tree/baseline-v0) (`013bd4f37df0fe500faadf9768a0affa63c5de7d`). Use this tag to check out the exact release. The `main` branch carries the project overview. Each later task builds on the preceding commit in that run. The [manifest](study-commits.csv) records the exact commit, parent, prompt digest and cumulative check count. The four trajectories are the units of comparison.
 
 ## AI coding agent attribution
 
@@ -48,13 +49,15 @@ Use Python 3.9 or newer in this directory. The verification script reads the sav
 python verify.py
 ```
 
-In a full clone containing all tags and origin branches, switch to study-artifact and verify the original Git parent links as well.
+For Git verification, use a full clone with all tags and remote branches. Switch to `study-artifact` and run the following commands.
 
 ```text
 python verify.py --git
 git log --oneline baseline-v0..origin/claude-r1
 git diff --stat claude-r1-T1 claude-r1-T2
 ```
+
+The verifier checks the frozen baseline tag, each task tag and its parent commit, and all four final branch tips against the recorded SHAs. It also checks that `origin/main` descends from the baseline and that its tree matches V0 outside the root README.md. After a documentation update, refresh the remote branches with `git fetch origin` before checking an existing clone.
 
 The [task prompts](tasks/) preserve the original bytes. The [evaluation directory](evaluation/) contains assertions, frozen schemas, the Inventory fault proxy and T2/T3 protocols for inspection. The test scripts assume isolated, provisioned local stacks and include local demo credentials. They are not a standalone deployment runner. Use disposable environments for any independent tests.
 
