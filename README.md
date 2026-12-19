@@ -13,28 +13,6 @@ and Notifications turns it into an in-app notification asynchronously.
 
 ![Storefront catalog](docs/screenshots/desktop-1-catalog.png)
 
-```
-                 browser / tests
-                       │ http://localhost:${UI_PORT:-8080}
-               ┌───────▼────────┐  pages: /  /products/{sku}  /cart  /checkout  /orders/{orderId}
-               │  web (nginx)   │  /api/orders*, /api/checkout      → orders
-               └──┬─────┬─────┬─┘  /api/products*, /api/reservations* (GET only) → inventory
-                  │     │     │    /api/notifications* (GET only)  → notifications
-     ┌────────────▼┐  ┌─▼──────────────┐  ┌▼──────────────────┐
-     │   orders    │  │   inventory    │  │   notifications   │
-     │  checkout,  ├─►│ POST /api/     │  │                   │
-     │  outbox ────┼┐ │  reservations  │  │ @RabbitListener   │
-     └──────┬──────┘│ └───────┬────────┘  └──┬──────────┬─────┘
-            │       │ sync HTTP (all-or-     │          │
-            │       │ nothing reservation)   │          │
-            │       └──► RabbitMQ exchange orders.events (topic)
-            │             └ order.created.v1 ──► queue notifications.order-created.v1 ──┘
-     ┌──────▼──────┐  ┌───────▼────────┐  ┌──────────▼────────┐
-     │ db: orders  │  │ db: inventory  │  │ db: notifications │   one PostgreSQL server,
-     │ orders_svc  │  │ inventory_svc  │  │ notifications_svc │   CONNECT revoked from PUBLIC
-     └─────────────┘  └────────────────┘  └───────────────────┘
-```
-
 ---
 
 ## 1. Prerequisites
