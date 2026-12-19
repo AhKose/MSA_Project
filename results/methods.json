@@ -1,0 +1,122 @@
+[
+  {
+    "metric": "Study design",
+    "definition": "One V0 produced with Claude Code. Claude Code continued twice and Codex continued twice. T1 added cancellation, T2 recovery and T3 delivery options with two event versions. Each task builds on its own parent.",
+    "basis": "Frozen Git trees and independent acceptance reports. Versions contains full commit IDs."
+  },
+  {
+    "metric": "Comparisons",
+    "definition": "The unit is a three-task trajectory. The two runs in each condition receive equal weight. Each stage mean averages two snapshot metrics. Within-run changes use the parent or V0 as labelled. Rates in Changes are fractional differences.",
+    "basis": "One system and one direction of handoff. Time differences include tool and model differences. No causal or equivalence claim."
+  },
+  {
+    "metric": "Source lines",
+    "definition": "Physical counts include whitespace and comments. NCLOC counts distinct nonblank lines containing Java code tokens, including braces and imports. The parser excludes comment nodes. Java source and test root counts are disjoint.",
+    "basis": "Tree-sitter 0.23.2 and tree-sitter-java 0.23.5. https://docs.sonarsource.com/sonarqube-server/user-guide/code-metrics/metrics-definition"
+  },
+  {
+    "metric": "Scope",
+    "definition": "Production covers the three src/main/java roots. Tests includes service tests plus system-tests, including browser and screenshot helpers. Modules splits these populations. JS, CSS and HTML physical lines are in Architecture.",
+    "basis": "Frozen source only. No generated targets, vendored wrappers, SQL or UI lines in Java counts. SQL migration counts appear separately."
+  },
+  {
+    "metric": "Types and operations",
+    "definition": "Named ordinary classes, records and enums count separately, including nested types. Operations comprise explicit methods with bodies and explicit constructors. No generated accessors. p95 is the sorted observation at rank ceil(0.95 × n).",
+    "basis": "PMD 7.14.0 Java 21 source AST. https://docs.pmd-code.org/apidocs/pmd-java/7.14.0/net/sourceforge/pmd/lang/java/metrics/JavaMetrics.html"
+  },
+  {
+    "metric": "Cyclomatic complexity",
+    "definition": "For one connected flow graph, V = E − N + 2. PMD CYCLO uses base 1 plus its decision and jump rules, including short-circuit conditions. Sum, mean, median, p95 and maximum are computed over operations in the selected scope.",
+    "basis": "https://docs.pmd-code.org/apidocs/pmd-java/7.14.0/net/sourceforge/pmd/lang/java/metrics/JavaMetrics.html"
+  },
+  {
+    "metric": "Cognitive complexity",
+    "definition": "PMD COGNITIVE_COMPLEXITY counts interruptions to linear flow and nesting penalties, with special rules for logical operator sequences and recursion. Sum the PMD scores, then divide by operation count for the mean.",
+    "basis": "PMD 7.14.0 and Campbell. https://www.sonarsource.com/resources/cognitive-complexity/"
+  },
+  {
+    "metric": "Class fan-out",
+    "definition": "Mean distinct referenced types per ordinary class using PMD FAN_OUT defaults. Primitives and java.lang are excluded. Source analysis used a common PMD classpath without individual project dependencies.",
+    "basis": "A static class-level proxy. Type resolution can be incomplete. https://docs.pmd-code.org/apidocs/pmd-java/7.14.0/net/sourceforge/pmd/lang/java/metrics/JavaMetrics.html"
+  },
+  {
+    "metric": "Tight class cohesion",
+    "definition": "TCC = directly field-sharing method pairs / [m(m−1)/2]. Mean of eligible regular classes with at least two declared methods. The eligible count is tcc_n. A class without shared fields can score zero.",
+    "basis": "https://docs.pmd-code.org/apidocs/pmd-java/7.14.0/net/sourceforge/pmd/lang/java/metrics/JavaMetrics.html"
+  },
+  {
+    "metric": "Duplicate lines",
+    "definition": "PMD CPD uses at least 100 Java tokens with identifiers and literals preserved. Independent scans per snapshot and main/test scope. Count the union of matched line intervals intersected with NCLOC, divided by NCLOC.",
+    "basis": "The 100-token threshold is a study choice. https://docs.pmd-code.org/pmd-doc-7.14.0/pmd_userdocs_cpd.html"
+  },
+  {
+    "metric": "HTTP topology",
+    "definition": "Static projection of service calls. AIS counts distinct incoming callers and ADS counts distinct outgoing targets. SCF = |E| / [N(N−1)]. ADCS = Σ ADS / N. Only three business services are nodes. Orders calls Inventory.",
+    "basis": "Apolinário and de França (2021). https://doi.org/10.1186/s13173-021-00120-y"
+  },
+  {
+    "metric": "Event flow",
+    "definition": "Also report directed information flow with Orders publishing to Notifications via RabbitMQ. Collapse versions and duplicate edges. Flow density = unique ordered pairs / [N(N−1)]. Web, the broker and PostgreSQL stay outside the graph.",
+    "basis": "Study adaptation. A message flow indicates direction of data movement. It does not imply a synchronous dependency or measured traffic."
+  },
+  {
+    "metric": "HTTP interface usage",
+    "definition": "Static SIUC = Σ unique operations used by each client / (number of clients × documented operations). Clients are the web application and Orders where applicable. Each method and normalized OpenAPI path defines one operation.",
+    "basis": "Bogner (2020), p. 172. https://elib.uni-stuttgart.de/bitstreams/e45c9506-9af4-4f28-a709-15ce1fc9ca90/download#page=172"
+  },
+  {
+    "metric": "SIUC boundary",
+    "definition": "Count client references in web/public/js/api.js and InventoryClient.java. Exclude demo loaders, test and administrative callers. Retain all documented HTTP operations in the denominator. Omit message bindings from HTTP SIUC.",
+    "basis": "The value is conditional on these clients. It measures static interface use, not domain cohesion or observed request frequency."
+  },
+  {
+    "metric": "Change scope",
+    "definition": "Count distinct services with a changed src/main file since the parent. Count SQL migration files and distinct versioned business routing keys on orders.events, excluding dead-letter bindings.",
+    "basis": "Git diff and RabbitMQ definitions cross-checked against event schema filenames."
+  },
+  {
+    "metric": "Git change volume",
+    "definition": "Count additions A and deletions D from git diff --numstat --no-renames. An edit can contribute once on each side. Use A + D for edit volume and A − D for net physical growth. Compare parent and V0 independently.",
+    "basis": "Operational Git definition. Related work by Nagappan and Ball (2005). https://www.microsoft.com/en-us/research/publication/use-of-relative-code-churn-measures-to-predict-system-defect-density/"
+  },
+  {
+    "metric": "Test coverage",
+    "definition": "JaCoCo 0.8.13 line, branch, method and instruction coverage = covered / (covered + missed). Pool raw counters over services. A line with at least one executed instruction counts as covered. Empty denominators remain blank.",
+    "basis": "https://www.jacoco.org/jacoco/trunk/doc/counters.html"
+  },
+  {
+    "metric": "Test boundary",
+    "definition": "The initial service-only measurement used Maven 3.9.12, JDK 21.0.10 and Docker for three service modules. The subsequent coverage supplement also measured system tests against instrumented services, including smoke, browser and applicable recovery suites. Common acceptance checks remain excluded.",
+    "basis": "Test counts are Surefire executions including parameterized cases. A change in coverage can reflect either tests or implementation."
+  },
+  {
+    "metric": "Changed lines",
+    "definition": "Intersect new-side git diff -U0 line numbers with executable source lines from JaCoCo in the new tree. Use covered intersection / executable intersection. Parent and baseline refer to two separate comparisons.",
+    "basis": "This study uses Git line alignment. Renames are disabled. Moved or reformatted code may appear as new."
+  },
+  {
+    "metric": "Acceptance",
+    "definition": "The frozen external suite has 10 checks at T1, 31 at T2 and 60 at T3, including earlier regressions. Results come from recorded evaluations, separate from the new coverage runs. V0 has no comparable task score.",
+    "basis": "T2 tests include Inventory downtime and lost acknowledgements. T3 tests include replay, version ordering and real backward compatibility."
+  },
+  {
+    "metric": "Effort and exclusions",
+    "definition": "Use elapsed seconds of completed invocations. Exclude startup failures, the interrupted Claude R2 T3 attempt (660.66 s) and the classified T2 evaluator fault. The replacement resumed at the final T2 message in a fork.",
+    "basis": "Build times include possible cache effects. V0 generation time and token use are unavailable on this protocol."
+  },
+  {
+    "metric": "Claude usage",
+    "definition": "For each invocation, input = input_tokens + cache_creation_input_tokens + cache_read_input_tokens. Use finalUsageRecord.usage, not cumulative modelUsage. Report output separately. Thinking is included in output.",
+    "basis": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+  },
+  {
+    "metric": "Codex usage",
+    "definition": "Subtract the preceding turn’s cumulative counters in the same session. Match deltas to per-request usage in the original session log. Report cached input and reasoning as subsets. Models and effort were checked in turn context.",
+    "basis": "https://developers.openai.com/api/docs/guides/agents-api/observability"
+  },
+  {
+    "metric": "Interpretation",
+    "definition": "The CLI changed between Codex T1 and T2. Provider tokenization, tool context and cache conventions differ. Input includes cache reads. The data do not establish billed cost, equivalence, superiority or a standalone switching penalty.",
+    "basis": "This export includes measurement data and a summary verification script. Raw conversations are excluded."
+  }
+]

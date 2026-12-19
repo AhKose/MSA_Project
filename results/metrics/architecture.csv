@@ -1,0 +1,14 @@
+﻿snapshot,services,http_edges,http_scf,http_adcs,flow_edges,flow_density,openapi_ops,orders_to_inventory,event_versions,routing_keys,sql_migrations,changed_services,changed_names,js_physical,html_physical,css_physical
+V0,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,10,1,1,order.created.v1,5,,,776,309,199
+claude-r1-T1,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",8,3,"inventory, notifications, orders",876,336,210
+claude-r1-T2,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",9,1,orders,922,344,210
+claude-r1-T3,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,3,"order.cancelled.v1, order.created.v1, order.created.v2",11,2,"notifications, orders",960,361,215
+claude-r2-T1,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",8,3,"inventory, notifications, orders",869,339,210
+claude-r2-T2,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",9,1,orders,912,347,210
+claude-r2-T3,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,3,"order.cancelled.v1, order.created.v1, order.created.v2",11,2,"notifications, orders",935,362,216
+codex-r1-T1,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",7,3,"inventory, notifications, orders",807,313,199
+codex-r1-T2,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",8,1,orders,828,313,199
+codex-r1-T3,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,3,"order.cancelled.v1, order.created.v1, order.created.v2",10,2,"notifications, orders",834,321,200
+codex-r2-T1,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",7,3,"inventory, notifications, orders",813,313,199
+codex-r2-T2,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,2,"order.cancelled.v1, order.created.v1",8,1,orders,836,316,199
+codex-r2-T3,3,1,0.16666666666666666,0.3333333333333333,2,0.3333333333333333,12,2,3,"order.cancelled.v1, order.created.v1, order.created.v2",10,2,"notifications, orders",846,323,199

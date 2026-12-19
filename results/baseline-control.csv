@@ -1,0 +1,5 @@
+check,status
+Existing order creation succeeds,PASS
+Existing order reserves exact quantities,PASS
+First cancellation returns 200 and CANCELLED,FAIL
+Frozen baseline lacks cancellation and stock is unaffected,PASS

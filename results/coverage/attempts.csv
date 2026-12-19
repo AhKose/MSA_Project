@@ -1,0 +1,18 @@
+﻿snapshot,attempt,status,included,note,tiered_stop_at_1
+V0,1,done,1,,0
+claude-r1-T1,1,done,1,,1
+claude-r1-T2,1,done,1,,1
+claude-r1-T3,1,done,1,,0
+claude-r2-T1,1,done,1,,1
+claude-r2-T2,1,done,1,,0
+claude-r2-T3,1,failed,0,Container health check,0
+claude-r2-T3,2,done,1,,1
+codex-r1-T1,1,done,1,,0
+codex-r1-T2,1,failed,0,30 s timeout on Orders lookup after restart,1
+codex-r1-T2,2,done,1,,1
+codex-r1-T3,1,done,1,,0
+codex-r2-T1,1,done,1,,0
+codex-r2-T2,1,done,1,,1
+codex-r2-T3,1,failed,0,Maven packaging,
+codex-r2-T3,2,failed,0,Browser pendingNotificationState,0
+codex-r2-T3,3,done,1,,1

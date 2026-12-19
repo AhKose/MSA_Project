@@ -1,0 +1,426 @@
+﻿snapshot,module,path,executable,local,system,combined,only_system,only_local,neither,changed,changed_uncovered,uncovered_lines
+V0,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,47,0,37,37,37,0,10,0,0,61 62 63 64 69 71 72 73 74 75
+V0,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/api/OrderController.java,12,0,12,12,12,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,36,0,36,36,36,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,62,51,51,61,10,10,1,0,0,166
+V0,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,5,5,5,5,0,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,32,0,28,28,28,0,4,0,0,58 59 61 62
+V0,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,0,2,0,2,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+V0,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+V0,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+V0,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+V0,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,37,1,18,18,17,0,19,0,0,52 53 54 55 60 61 62 63 78 79 80 81 89 90 94 95 96 97 98
+V0,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,24,4,24,24,20,0,0,0,0,
+V0,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+V0,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+V0,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+V0,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,65,59,58,61,2,3,4,0,0,44 51 143 144
+V0,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+V0,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+V0,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+V0,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,0,21,21,21,0,8,0,0,43 44 45 46 50 51 52 53
+V0,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,61,26,45,51,25,6,10,14,0,62 63 64 65 70 72 73 74 75 76
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/api/OrderController.java,13,5,13,13,8,0,0,1,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,4,5,5,1,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,39,0,39,39,39,0,0,3,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,97,85,75,95,10,20,2,35,1,140 216
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,6,6,6,6,0,0,0,2,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,46,0,37,37,37,0,9,14,5,58 59 61 62 80 81 85 89 90
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,0,2,0,2,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,8,8,8,8,0,0,0,8,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+claude-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+claude-r1-T1,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r1-T1,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,41,1,18,18,17,0,23,4,4,52 53 54 55 60 61 62 63 68 69 70 71 86 87 88 89 97 98 102 103 104 105 106
+claude-r1-T1,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,25,4,25,25,21,0,0,1,0,
+claude-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+claude-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,1,0,
+claude-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,87,84,77,86,2,9,1,27,0,52
+claude-r1-T1,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+claude-r1-T1,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+claude-r1-T1,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T1,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,0,21,21,21,0,8,0,0,46 47 48 49 53 54 55 56
+claude-r1-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,28,28,23,28,0,5,0,28,0,
+claude-r1-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,2,0,2,2,2,0,0,2,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,55,20,45,45,25,0,10,8,0,63 64 65 66 71 73 74 75 76 77
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/api/OrderController.java,18,10,18,18,8,0,0,7,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,4,5,5,1,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/CancellationRecovery.java,18,0,16,16,16,0,2,18,2,52 54
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/CancellationRepository.java,32,32,22,32,0,10,0,32,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/OrderCancellationService.java,64,59,55,63,4,8,1,64,1,106
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,41,36,41,41,5,0,0,5,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,62,51,51,61,10,10,1,0,0,166
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,46,0,39,39,39,0,7,14,3,58 59 61 62 80 81 85
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,8,8,8,8,0,0,0,8,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+claude-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,9,24,24,15,0,0,0,0,
+claude-r1-T2,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r1-T2,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,41,1,18,18,17,0,23,4,4,52 53 54 55 60 61 62 63 68 69 70 71 86 87 88 89 97 98 102 103 104 105 106
+claude-r1-T2,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,25,4,25,25,21,0,0,1,0,
+claude-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+claude-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,1,0,
+claude-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,87,84,78,86,2,8,1,27,0,52
+claude-r1-T2,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+claude-r1-T2,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+claude-r1-T2,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T2,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,0,21,21,21,0,8,0,0,46 47 48 49 53 54 55 56
+claude-r1-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,28,28,23,28,0,5,0,28,0,
+claude-r1-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,2,0,2,2,2,0,0,2,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,55,31,45,45,14,0,10,8,0,63 64 65 66 71 73 74 75 76 77
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,19,19,17,19,0,2,0,4,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/api/OrderController.java,18,18,18,18,0,0,0,7,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,6,6,6,6,0,0,0,2,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/CancellationRecovery.java,18,0,16,16,16,0,2,18,2,52 54
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/CancellationRepository.java,32,32,22,32,0,10,0,32,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryOption.java,3,3,3,3,0,0,0,3,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/Order.java,4,4,2,4,0,2,0,2,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/OrderCancellationService.java,64,59,55,63,4,8,1,64,1,106
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,44,39,42,44,5,2,0,11,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,65,54,53,64,10,11,1,10,0,179
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,46,0,39,39,39,0,7,14,3,58 59 61 62 80 81 85
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,8,8,8,8,0,0,0,8,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV2.java,11,11,11,11,0,0,0,11,0,
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+claude-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,9,24,24,15,0,0,0,0,
+claude-r1-T3,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r1-T3,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,41,1,18,18,17,0,23,4,4,52 53 54 55 60 61 62 63 68 69 70 71 86 87 88 89 97 98 102 103 104 105 106
+claude-r1-T3,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,25,4,25,25,21,0,0,1,0,
+claude-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+claude-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+claude-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,1,0,
+claude-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,87,84,78,86,2,8,1,27,0,52
+claude-r1-T3,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+claude-r1-T3,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+claude-r1-T3,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,3,3,3,3,0,0,0,2,0,
+claude-r1-T3,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,42,33,31,33,0,2,9,17,3,62 92 93 94 95 99 100 101 102
+claude-r1-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,28,28,23,28,0,5,0,28,0,
+claude-r1-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,28,24,28,0,4,0,0,0,
+claude-r1-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedV2Listener.java,30,30,25,30,0,5,0,30,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,61,0,45,45,45,0,16,14,6,62 63 64 65 70 72 73 74 75 76 92 94 95 96 97 98
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/api/OrderController.java,13,0,13,13,13,0,0,1,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,39,0,39,39,39,0,0,3,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,95,82,77,93,11,16,2,33,1,212 258
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,6,6,6,6,0,0,0,2,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,47,0,39,39,39,0,8,15,4,58 59 61 62 82 88 93 94
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,0,2,0,2,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,8,8,8,8,0,0,0,8,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+claude-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+claude-r2-T1,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T1,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,41,1,18,18,17,0,23,4,4,52 53 54 55 60 61 62 63 68 69 70 71 86 87 88 89 97 98 102 103 104 105 106
+claude-r2-T1,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,25,4,25,25,21,0,0,1,0,
+claude-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+claude-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+claude-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,90,87,81,89,2,8,1,27,0,51
+claude-r2-T1,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T1,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,3,4,4,1,0,7,0,0,36 41 42 47 48 49 50
+claude-r2-T1,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T1,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,21,21,21,0,0,8,0,0,47 48 49 50 54 55 56 57
+claude-r2-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,29,29,25,29,0,4,0,29,0,
+claude-r2-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/CancellationProperties.java,1,1,1,1,0,0,0,1,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,55,7,45,45,38,0,10,8,0,63 64 65 66 71 73 74 75 76 77
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,6,16,16,10,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/api/OrderController.java,18,5,18,18,13,0,0,7,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/CancellationRecoveryJob.java,18,14,16,16,2,0,2,18,2,50 52
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/CancellationRepository.java,32,32,21,32,0,11,0,32,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/OrderCancellationService.java,58,57,54,58,1,4,0,58,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,39,34,39,39,5,0,0,3,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,62,51,51,61,10,10,1,0,0,166
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,47,21,42,42,21,0,5,15,1,58 59 61 62 88
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,8,8,8,8,0,0,0,8,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,12,34,34,22,0,3,0,0,53 55 56
+claude-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,13,24,24,11,0,0,0,0,
+claude-r2-T2,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T2,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,41,1,18,18,17,0,23,4,4,52 53 54 55 60 61 62 63 68 69 70 71 86 87 88 89 97 98 102 103 104 105 106
+claude-r2-T2,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,25,4,25,25,21,0,0,1,0,
+claude-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+claude-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+claude-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,90,87,81,89,2,8,1,27,0,51
+claude-r2-T2,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T2,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,3,4,4,1,0,7,0,0,36 41 42 47 48 49 50
+claude-r2-T2,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T2,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,21,21,21,0,0,8,0,0,47 48 49 50 54 55 56 57
+claude-r2-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,29,29,25,29,0,4,0,29,0,
+claude-r2-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/CancellationProperties.java,1,1,1,1,0,0,0,1,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,55,7,45,45,38,0,10,8,0,63 64 65 66 71 73 74 75 76 77
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,19,19,17,19,0,2,0,4,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/api/OrderController.java,18,5,18,18,13,0,0,7,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,6,5,6,6,1,0,0,2,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/CancellationRecoveryJob.java,18,14,16,16,2,0,2,18,2,50 52
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/CancellationRepository.java,32,32,21,32,0,11,0,32,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,3,3,1,3,0,2,0,2,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryOption.java,3,3,3,3,0,0,0,3,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/Order.java,4,4,2,4,0,2,0,2,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/OrderCancellationService.java,58,57,54,58,1,4,0,58,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,42,42,42,42,0,0,0,9,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,64,54,53,63,9,10,1,7,0,172
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,47,21,42,42,21,0,5,15,1,58 59 61 62 88
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,8,8,8,8,0,0,0,8,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV2.java,11,11,11,11,0,0,0,11,0,
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,12,34,34,22,0,3,0,0,53 55 56
+claude-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,13,24,24,11,0,0,0,0,
+claude-r2-T3,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T3,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,41,1,18,18,17,0,23,4,4,52 53 54 55 60 61 62 63 68 69 70 71 86 87 88 89 97 98 102 103 104 105 106
+claude-r2-T3,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,25,4,25,25,21,0,0,1,0,
+claude-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+claude-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+claude-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+claude-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,90,87,81,89,2,8,1,27,0,51
+claude-r2-T3,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,1,3,3,2,0,0,0,0,
+claude-r2-T3,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,3,4,4,1,0,7,0,0,36 41 42 47 48 49 50
+claude-r2-T3,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,3,3,3,3,0,0,0,2,0,
+claude-r2-T3,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,41,32,32,32,0,0,9,15,1,59 80 81 82 83 87 88 89 90
+claude-r2-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,29,29,25,29,0,4,0,29,0,
+claude-r2-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,28,24,28,0,4,0,0,0,
+claude-r2-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedV2Listener.java,31,31,26,31,0,5,0,31,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,53,0,39,39,39,0,14,8,4,56 57 58 59 64 66 67 68 69 70 91 93 94 95
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/api/OrderController.java,13,0,13,13,13,0,0,2,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,39,0,39,39,39,0,0,4,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,80,63,69,79,16,10,1,18,0,190
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,6,6,6,6,0,0,0,2,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,45,0,38,38,38,0,7,13,3,58 59 61 62 74 75 79
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,0,2,0,2,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,6,6,6,6,0,0,0,6,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+codex-r1-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+codex-r1-T1,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+codex-r1-T1,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,37,1,18,18,17,0,19,0,0,52 53 54 55 60 61 62 63 78 79 80 81 89 90 94 95 96 97 98
+codex-r1-T1,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,26,4,26,26,22,0,0,2,0,
+codex-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+codex-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+codex-r1-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,78,74,69,76,2,7,2,15,1,47 54
+codex-r1-T1,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r1-T1,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+codex-r1-T1,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T1,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,0,21,21,21,0,8,0,0,43 44 45 46 50 51 52 53
+codex-r1-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,19,0,16,16,16,0,3,19,3,41 42 47
+codex-r1-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,49,0,39,39,39,0,10,4,0,55 56 57 58 63 65 66 67 68 69
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/api/OrderController.java,17,0,17,17,17,0,0,6,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,42,0,42,42,42,0,0,7,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,101,82,87,97,15,10,4,39,3,133 134 153 228
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,45,0,40,40,40,0,5,13,1,58 59 61 62 79
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,6,6,6,6,0,0,0,6,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+codex-r1-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+codex-r1-T2,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+codex-r1-T2,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,37,1,18,18,17,0,19,0,0,52 53 54 55 60 61 62 63 78 79 80 81 89 90 94 95 96 97 98
+codex-r1-T2,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,26,4,26,26,22,0,0,2,0,
+codex-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+codex-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+codex-r1-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,78,74,69,76,2,7,2,15,1,47 54
+codex-r1-T2,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r1-T2,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+codex-r1-T2,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T2,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,0,21,21,21,0,8,0,0,43 44 45 46 50 51 52 53
+codex-r1-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,19,0,16,16,16,0,3,19,3,41 42 47
+codex-r1-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,49,0,43,43,43,0,6,4,0,63 65 66 67 68 69
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,25,3,25,25,22,0,0,10,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/api/OrderController.java,17,0,17,17,17,0,0,6,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,1,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryOption.java,2,2,2,2,0,0,0,2,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,43,0,43,43,43,0,0,10,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,106,87,94,102,15,8,4,46,3,139 140 159 235
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,45,0,40,40,40,0,5,13,1,58 59 61 62 79
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,6,6,6,6,0,0,0,6,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV2.java,5,5,5,5,0,0,0,5,0,
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+codex-r1-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+codex-r1-T3,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+codex-r1-T3,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,37,1,18,18,17,0,19,0,0,52 53 54 55 60 61 62 63 78 79 80 81 89 90 94 95 96 97 98
+codex-r1-T3,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,26,4,26,26,22,0,0,2,0,
+codex-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+codex-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+codex-r1-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,78,74,69,76,2,7,2,15,1,47 54
+codex-r1-T3,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r1-T3,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,5,5,5,0,6,0,0,41 42 47 48 49 50
+codex-r1-T3,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+codex-r1-T3,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,37,0,33,33,33,0,4,11,0,62 63 64 65
+codex-r1-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,19,0,16,16,16,0,3,19,3,41 42 47
+codex-r1-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,35,27,32,35,8,3,0,22,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,55,0,41,41,41,0,14,8,4,62 63 64 65 70 72 73 74 75 76 97 99 100 101
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/api/OrderController.java,15,0,15,15,15,0,0,3,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,39,0,39,39,39,0,0,4,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,83,68,69,82,14,13,1,21,0,201
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,6,6,6,6,0,0,0,2,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,41,0,33,33,33,0,8,9,4,58 59 61 62 70 71 75 76
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,0,2,0,2,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,6,6,6,6,0,0,0,6,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+codex-r2-T1,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+codex-r2-T1,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+codex-r2-T1,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,37,1,18,18,17,0,19,0,0,52 53 54 55 60 61 62 63 78 79 80 81 89 90 94 95 96 97 98
+codex-r2-T1,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,27,4,26,26,22,0,1,3,1,83
+codex-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+codex-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+codex-r2-T1,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,83,77,68,79,2,11,4,23,2,47 54 171 172
+codex-r2-T1,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r2-T1,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+codex-r2-T1,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T1,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,0,21,21,21,0,8,0,0,43 44 45 46 50 51 52 53
+codex-r2-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,24,0,20,20,20,0,4,24,4,45 46 51 62
+codex-r2-T1,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,51,0,41,41,41,0,10,4,0,61 62 63 64 69 71 72 73 74 75
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,16,3,16,16,13,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/api/OrderController.java,18,0,18,18,18,0,0,6,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,51,0,51,51,51,0,0,17,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,101,84,89,99,15,10,2,39,1,148 233
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,41,0,35,35,35,0,6,9,2,58 59 61 62 70 71
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,6,6,6,6,0,0,0,6,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+codex-r2-T2,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+codex-r2-T2,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+codex-r2-T2,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,37,1,18,18,17,0,19,0,0,52 53 54 55 60 61 62 63 78 79 80 81 89 90 94 95 96 97 98
+codex-r2-T2,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,27,4,26,26,22,0,1,3,1,83
+codex-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+codex-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+codex-r2-T2,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,83,77,68,79,2,11,4,23,2,47 54 171 172
+codex-r2-T2,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r2-T2,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+codex-r2-T2,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T2,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,29,0,21,21,21,0,8,0,0,43 44 45 46 50 51 52 53
+codex-r2-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,24,0,20,20,20,0,4,24,4,45 46 51 62
+codex-r2-T2,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,28,27,23,27,0,4,1,0,0,78
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/OrdersApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/OrdersProperties.java,1,0,1,1,1,0,0,0,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/api/ApiExceptionHandler.java,51,0,45,45,45,0,6,4,0,69 71 72 73 74 75
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/api/CheckoutController.java,22,3,22,22,19,0,0,7,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/api/OrderController.java,18,0,18,18,18,0,0,6,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/api/OrderDtos.java,5,1,5,5,4,0,0,1,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryDetails.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/domain/DeliveryOption.java,3,3,3,3,0,0,0,3,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/domain/Order.java,2,2,2,2,0,0,0,0,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/domain/OrderRepository.java,52,0,52,52,52,0,0,20,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/domain/OrderService.java,106,89,96,104,15,8,2,46,1,154 240
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/domain/OrderStatus.java,7,7,7,7,0,0,0,3,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryClient.java,41,0,35,35,35,0,6,9,2,58 59 61 62 70 71
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/inventory/InventoryUnavailableException.java,2,2,2,2,0,0,0,0,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/inventory/ReservationOutcome.java,4,3,4,4,1,0,0,0,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCancelledEventV1.java,6,6,6,6,0,0,0,6,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV1.java,10,10,10,10,0,0,0,0,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OrderCreatedEventV2.java,6,6,6,6,0,0,0,6,0,
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxPublisher.java,37,0,34,34,34,0,3,0,0,53 55 56
+codex-r2-T3,orders,orders/src/main/java/com/example/orders/outbox/OutboxRepository.java,24,1,24,24,23,0,0,0,0,
+codex-r2-T3,inventory,inventory/src/main/java/com/example/inventory/InventoryApplication.java,3,1,3,3,2,0,0,0,0,
+codex-r2-T3,inventory,inventory/src/main/java/com/example/inventory/api/ApiExceptionHandler.java,37,1,18,18,17,0,19,0,0,52 53 54 55 60 61 62 63 78 79 80 81 89 90 94 95 96 97 98
+codex-r2-T3,inventory,inventory/src/main/java/com/example/inventory/api/InventoryController.java,27,4,26,26,22,0,1,3,1,83
+codex-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Product.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ProductRepository.java,22,22,20,22,0,2,0,0,0,
+codex-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/Reservation.java,3,3,3,3,0,0,0,0,0,
+codex-r2-T3,inventory,inventory/src/main/java/com/example/inventory/domain/ReservationService.java,83,77,68,79,2,11,4,23,2,47 54 171 172
+codex-r2-T3,notifications,notifications/src/main/java/com/example/notifications/NotificationsApplication.java,3,0,3,3,3,0,0,0,0,
+codex-r2-T3,notifications,notifications/src/main/java/com/example/notifications/api/NotificationController.java,11,0,4,4,4,0,7,0,0,36 41 42 47 48 49 50
+codex-r2-T3,notifications,notifications/src/main/java/com/example/notifications/domain/Notification.java,1,1,1,1,0,0,0,0,0,
+codex-r2-T3,notifications,notifications/src/main/java/com/example/notifications/domain/NotificationRepository.java,37,0,29,29,29,0,8,11,0,63 64 65 66 70 71 72 73
+codex-r2-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCancelledListener.java,24,0,20,20,20,0,4,24,4,45 46 51 62
+codex-r2-T3,notifications,notifications/src/main/java/com/example/notifications/messaging/OrderCreatedListener.java,39,36,35,38,2,3,1,24,1,75

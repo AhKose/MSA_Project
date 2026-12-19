@@ -1,0 +1,5 @@
+run,stage,delivery_control,standard_default
+claude-r1,T3,radio,True
+claude-r2,T3,radio,True
+codex-r1,T3,select,True
+codex-r2,T3,select,True
